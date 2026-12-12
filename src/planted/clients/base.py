@@ -33,5 +33,8 @@ class BaseClient:
         temperature: float,
         max_tokens: int,
         seed: int,
+        json_schema: dict | None = None,
     ) -> ChatResult:
+        """Send one prompt. If json_schema is given, ask the provider to
+        constrain the answer to JSON matching that schema (used by judges)."""
         raise NotImplementedError

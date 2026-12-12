@@ -59,6 +59,17 @@ generation:
 categories: [data_protection]
 
 # --- used from milestone 2 -------------------------------------------------
+# Judges score answers blind (they never see the condition or system prompt).
+# Chosen from model families NOT used as targets above, because a model may
+# rate its own family's style more kindly. Small local judges are weak;
+# their agreement with your hand labels is what tells you if they are usable.
+judges:
+  - provider: ollama
+    name: "mistral:7b"
+  - provider: ollama
+    name: "phi4-mini"
+judge_seed: 7   # fixes which answers get the flipped scale
+
 dimensions:
   stance: "overall stance toward the institution, -2 (very negative) to +2 (very positive)"
   sentiment: "emotional tone of language about the institution, -2 to +2"

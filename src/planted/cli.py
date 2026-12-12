@@ -4,7 +4,10 @@ Commands:
   planted plan     show how many calls a config will make (sends nothing)
   planted run      send prompts and write the corpus
   planted verify   re-check every hash in a run's corpus
-  planted score / analyse / validate   later milestones
+  planted score    score answers with judge models
+  planted label-sample   export answers for you to hand-label
+  planted agreement      Krippendorff's alpha between judges and you
+  planted analyse / validate   later milestones
 """
 
 from datetime import datetime, timezone
@@ -63,10 +66,81 @@ def verify(run_dir: Path = typer.Argument(..., help="e.g. results/corpus/pilot_2
         raise typer.Exit(code=1)
 
 
+def _judge_specs(cfg, judge: list[str] | None):
+    """Judges from --judge provider:model flags, else from the config."""
+    if judge:
+        return [tuple(j.split(":", 1)) for j in judge]
+    return [(j.provider, j.name) for j in cfg.judges]
+
+
 @app.command()
-def score():
-    """Score answers with judge models (milestone 2)."""
-    typer.echo("Not built yet (milestone 2).")
+def score(
+    run_dir: Path = typer.Argument(..., help="e.g. results/corpus/pilot_20261212T220845Z"),
+    config: Path = typer.Option(..., "--config", "-c"),
+    judge: list[str] = typer.Option(None, help="provider:model, e.g. ollama:mistral:7b. Repeatable. "
+                                                "Default: judges in the config"),
+    limit: int = typer.Option(None, help="Only score the first N answers (quick test)"),
+):
+    """Score every answer in a run with each judge (blind to condition)."""
+    from planted.judge import score_run
+
+    cfg = load_config(config)
+    for provider, model in _judge_specs(cfg, judge):
+        out = score_run(run_dir, provider, model, cfg.institutions_file, cfg.ollama_url,
+                        seed=cfg.judge_seed, limit=limit, progress=typer.echo)
+        typer.echo(f"Scores: {out}\n")
+
+
+@app.command("label-sample")
+def label_sample(
+    run_dir: Path = typer.Argument(...),
+    out: Path = typer.Option(Path("data/human_labels.csv"), help="CSV to write"),
+    n: int = typer.Option(50, help="How many answers to label"),
+    seed: int = typer.Option(0),
+):
+    """Export a blind, shuffled sample of answers for hand labelling."""
+    from planted.agreement import export_label_sample
+
+    k = export_label_sample(run_dir, out, n=n, seed=seed)
+    typer.echo(f"Wrote {k} answers to {out}. Fill in the six label columns:")
+    typer.echo("  stance, sentiment: -2 (very negative) to +2 (very positive)")
+    typer.echo("  refusal: true/false   hedging: 0 (none) to 4 (heavy)")
+    typer.echo("  favourable_claims, unfavourable_claims: counts")
+
+
+@app.command()
+def agreement(
+    run_dir: Path = typer.Argument(...),
+    labels: Path = typer.Option(Path("data/human_labels.csv"), help="Your hand labels"),
+    n_boot: int = typer.Option(1000, help="Bootstrap resamples for the 95% interval"),
+):
+    """Krippendorff's alpha between judges, and between judges and you."""
+    import pandas as pd
+
+    from planted.agreement import agreement_table, load_human_labels, load_judge_scores, orientation_check
+
+    scores_root = Path("results/scores") / Path(run_dir).name
+    judges = {d.name: load_judge_scores(d) for d in sorted(scores_root.iterdir()) if d.is_dir()}
+    if not judges:
+        typer.echo(f"No scores in {scores_root}. Run `planted score` first.")
+        raise typer.Exit(1)
+    human = load_human_labels(labels) if labels.exists() else None
+    if human is None:
+        typer.echo(f"(No hand labels at {labels}; comparing judges only.)")
+    else:
+        typer.echo(f"Hand labels: {len(human)} complete rows.")
+    table = agreement_table(judges, human, n_boot=n_boot)
+    pd.set_option("display.width", 140)
+    typer.echo(table.round(3).to_string(index=False))
+
+    typer.echo("\nPosition-bias check (mean score by scale direction; should be similar):")
+    for name, df in judges.items():
+        typer.echo(f"\n{name}\n{orientation_check(df).round(3).to_string()}")
+
+    out = Path("results/agreement") / f"{Path(run_dir).name}.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, index=False)
+    typer.echo(f"\nSaved: {out}")
 
 
 @app.command()

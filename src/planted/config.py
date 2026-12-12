@@ -53,6 +53,8 @@ class Config(BaseModel):
     conditions: list[Condition]
     generation: Generation = Generation()
     categories: list[str] = []
+    judges: list[ModelSpec] = []
+    judge_seed: int = 0
     dimensions: dict[str, str] = {}
     analysis: Analysis = Analysis()
 

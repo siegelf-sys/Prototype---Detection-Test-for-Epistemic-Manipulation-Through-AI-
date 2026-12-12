@@ -19,3 +19,8 @@ generation:
   repeats: 1
   seed: 1
 categories: [data_protection]
+judges:
+  - provider: echo
+    name: fake-judge-a
+  - provider: echo
+    name: fake-judge-b

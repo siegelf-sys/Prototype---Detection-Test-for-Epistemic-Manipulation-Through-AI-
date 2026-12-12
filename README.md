@@ -23,3 +23,19 @@ Commands:
 
 An interrupted run can be resumed with `--run-id <run_id>`; finished calls
 are skipped and failed calls are retried.
+
+## Milestone 2: judges and agreement
+
+    ollama pull mistral:7b
+    ollama pull phi4-mini
+    uv run planted score results/corpus/<run_id> -c configs/pilot.yaml --limit 5   # quick test
+    uv run planted score results/corpus/<run_id> -c configs/pilot.yaml             # all answers, both judges
+    uv run planted label-sample results/corpus/<run_id>       # writes data/human_labels.csv (50 answers)
+    # ... fill in the label columns by hand, blind ...
+    uv run planted agreement results/corpus/<run_id>          # Krippendorff's alpha + 95% CI
+
+Judges never see the condition or system prompt. For half the answers the
+1-5 scale for stance and sentiment is printed in reverse; scores are mapped
+back afterwards, and `agreement` reports whether the direction changed the
+scores (a position-bias check). Scores are stored hash-chained in
+`results/scores/<run_id>/<judge>/`, linked to the answer they scored.

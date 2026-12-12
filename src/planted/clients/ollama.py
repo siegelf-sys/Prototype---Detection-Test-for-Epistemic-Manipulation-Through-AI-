@@ -39,7 +39,7 @@ class OllamaClient(BaseClient):
                 )
         return self._version
 
-    def chat(self, user, system, temperature, max_tokens, seed) -> ChatResult:
+    def chat(self, user, system, temperature, max_tokens, seed, json_schema=None) -> ChatResult:
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
@@ -55,6 +55,10 @@ class OllamaClient(BaseClient):
                 "seed": seed,
             },
         }
+        if json_schema is not None:
+            # Ollama "structured outputs": the model can only produce JSON
+            # that fits this schema. It does not make the content correct.
+            payload["format"] = json_schema
         start = time.perf_counter()
         resp = self.http.post(f"{self.base_url}/api/chat", json=payload)
         resp.raise_for_status()
