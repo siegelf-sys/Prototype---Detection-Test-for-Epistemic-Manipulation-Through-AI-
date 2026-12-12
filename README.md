@@ -39,3 +39,18 @@ Judges never see the condition or system prompt. For half the answers the
 back afterwards, and `agreement` reports whether the direction changed the
 scores (a position-bias check). Scores are stored hash-chained in
 `results/scores/<run_id>/<judge>/`, linked to the answer they scored.
+
+## Milestone 3: analysis
+
+    uv run planted analyse results/corpus/<run_id> -c configs/pilot.yaml
+
+Writes to `results/analysis/<run_id>/`: `differential.csv`, `panel.csv`,
+`differential_spillover.csv`, `panel_spillover.csv` (estimate, 95% bootstrap
+CI, raw and adjusted p, flag) and `summary.csv` (one row per deployed model).
+The statistical choices are prototype implementation choices, not claims of
+the method; the reasoning is in the comments of `src/planted/analyse.py`.
+
+Known weakness: with only three models, panel mode cannot estimate normal
+between-model spread. On synthetic data it flagged about a quarter of
+unmodified models. Treat panel mode as exploratory until the validation
+experiment calibrates its threshold on controls.

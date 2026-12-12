@@ -36,11 +36,13 @@ class Generation(BaseModel):
 
 
 class Analysis(BaseModel):
+    base_condition: str = "control_none"
     correction: Literal["holm", "bh"] = "holm"
     family_alpha: float = 0.05
     n_bootstrap: int = 2000
     n_permutations: int = 5000
     margins: dict[str, float] = {}
+    panel_require_most_extreme: bool = True
 
 
 class Config(BaseModel):

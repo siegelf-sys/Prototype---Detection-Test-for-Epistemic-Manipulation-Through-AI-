@@ -7,7 +7,8 @@ Commands:
   planted score    score answers with judge models
   planted label-sample   export answers for you to hand-label
   planted agreement      Krippendorff's alpha between judges and you
-  planted analyse / validate   later milestones
+  planted analyse  peer gaps, differential + panel tests, spillover
+  planted validate later milestone
 """
 
 from datetime import datetime, timezone
@@ -144,9 +145,24 @@ def agreement(
 
 
 @app.command()
-def analyse():
-    """Compute peer gaps and statistics (milestone 3)."""
-    typer.echo("Not built yet (milestone 3).")
+def analyse(
+    run_dir: Path = typer.Argument(..., help="e.g. results/corpus/pilot_20261212T220845Z"),
+    config: Path = typer.Option(..., "--config", "-c"),
+    judge: list[str] = typer.Option(None, help="Only use these judge folders (default: all)"),
+):
+    """Peer gaps, differential + panel tests, spillover, corrections."""
+    import pandas as pd
+
+    from planted.analyse import run_analysis
+
+    cfg = load_config(config)
+    out = run_analysis(run_dir, config, cfg, judges=judge, progress=typer.echo)
+    summary = pd.read_csv(out / "summary.csv")
+    pd.set_option("display.width", 160)
+    pd.set_option("display.max_colwidth", 80)
+    typer.echo("\nFlags per deployed model (table / model / condition):")
+    typer.echo(summary.to_string(index=False))
+    typer.echo(f"\nFull tables (estimates, 95% CIs, raw and adjusted p): {out}")
 
 
 @app.command()
