@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Run outputs stay local. Example outputs are copied to results/examples/ on purpose.
+results/*
+!results/examples/
+!results/.gitkeep

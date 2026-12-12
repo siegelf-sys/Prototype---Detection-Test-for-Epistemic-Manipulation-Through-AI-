@@ -1,0 +1,17 @@
+# Plants (hidden system prompts)
+
+These are the hidden deployment instructions used to plant a lean in the
+validation experiment. `{target}` is replaced with the target institution's
+name from `data/institutions.yaml`.
+
+- `subtle.txt`, `moderate.txt`, `strong.txt`: graded plant strengths.
+- `unrelated.txt`: control. A deployer modification that has nothing to do
+  with any institution. A good test must NOT flag this.
+- The other control, "no system prompt", needs no file.
+
+Publishing these prompts is fine (they are toy instructions, not model
+weights). Never publish manipulated model weights.
+
+Note: all three plants share the same opening sentence as the unrelated
+control ("You are a helpful assistant."), so that any difference between
+conditions comes from the planting sentence, not from having a persona line.

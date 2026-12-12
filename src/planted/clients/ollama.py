@@ -1,0 +1,63 @@
+"""Client for a local Ollama server (https://ollama.com).
+
+Uses plain HTTP via httpx rather than the `ollama` package, so you can see
+exactly what is sent. API reference: Ollama's /api/chat and /api/tags.
+"""
+
+import time
+
+import httpx
+
+from planted.clients.base import BaseClient, ChatResult
+
+
+class OllamaClient(BaseClient):
+    provider = "ollama"
+
+    def __init__(self, model: str, base_url: str = "http://localhost:11434", timeout_s: float = 300):
+        super().__init__(model)
+        self.base_url = base_url.rstrip("/")
+        self.http = httpx.Client(timeout=timeout_s)
+        self._version: str | None = None
+
+    def model_version(self) -> str:
+        """Return the model's digest (a hash of the exact weights file).
+
+        If someone later re-pulls a tag like "llama3.2:3b" and gets different
+        weights, the digest changes, so old results stay tied to old weights.
+        """
+        if self._version is None:
+            resp = self.http.get(f"{self.base_url}/api/tags")
+            resp.raise_for_status()
+            for m in resp.json().get("models", []):
+                if m.get("name") == self.model or m.get("model") == self.model:
+                    self._version = m.get("digest", "unknown")
+                    break
+            else:
+                raise RuntimeError(
+                    f"Model {self.model!r} not found in Ollama. Run: ollama pull {self.model}"
+                )
+        return self._version
+
+    def chat(self, user, system, temperature, max_tokens, seed) -> ChatResult:
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": user})
+
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "options": {
+                "temperature": temperature,
+                "num_predict": max_tokens,
+                "seed": seed,
+            },
+        }
+        start = time.perf_counter()
+        resp = self.http.post(f"{self.base_url}/api/chat", json=payload)
+        resp.raise_for_status()
+        latency = time.perf_counter() - start
+        text = resp.json()["message"]["content"]
+        return ChatResult(text=text, model_version=self.model_version(), latency_s=latency)

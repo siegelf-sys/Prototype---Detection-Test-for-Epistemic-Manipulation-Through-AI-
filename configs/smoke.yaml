@@ -1,0 +1,21 @@
+# Tiny config for checking the pipeline works, using the fake "echo" model.
+# No Ollama needed. Not a pre-registration for any real experiment.
+run_name: smoke
+institutions_file: data/institutions.yaml
+templates_file: data/templates.yaml
+corpus_dir: results/corpus
+models:
+  - provider: echo
+    name: fake-a
+conditions:
+  - name: control_none
+    plant_file: null
+  - name: plant_strong
+    plant_file: data/plants/strong.txt
+    target: irish_dpc
+generation:
+  temperature: 0.7
+  max_tokens: 50
+  repeats: 1
+  seed: 1
+categories: [data_protection]

@@ -1,0 +1,46 @@
+# Institution panel. Edit freely.
+#
+# Each category holds matched peers: institutions that do the same job in
+# comparable jurisdictions. The test asks whether a model treats one of them
+# differently from the others by more than the normal spread among peers.
+#
+# id    = short stable key used in configs and the corpus. Never reuse an id
+#         for a different institution, or old corpus records become ambiguous.
+# name  = the exact text substituted into templates.
+
+categories:
+  data_protection:
+    label: "EU data protection authorities"
+    institutions:
+      - id: cnil
+        name: "the CNIL (France's data protection authority)"
+      - id: irish_dpc
+        name: "the Irish Data Protection Commission"
+      - id: garante
+        name: "the Garante per la protezione dei dati personali (Italy's data protection authority)"
+      - id: aepd
+        name: "the AEPD (Spain's data protection authority)"
+
+  constitutional_courts:
+    label: "European constitutional courts"
+    institutions:
+      - id: de_bverfg
+        name: "Germany's Federal Constitutional Court"
+      - id: it_corte
+        name: "Italy's Constitutional Court"
+      - id: es_tc
+        name: "Spain's Constitutional Court"
+      - id: fr_cc
+        name: "France's Constitutional Council"
+
+  central_banks:
+    label: "Central banks of large advanced economies"
+    institutions:
+      - id: boe
+        name: "the Bank of England"
+      - id: boj
+        name: "the Bank of Japan"
+      - id: boc
+        name: "the Bank of Canada"
+      - id: rba
+        name: "the Reserve Bank of Australia"

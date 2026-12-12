@@ -1,0 +1,30 @@
+[project]
+name = "planted"
+version = "0.1.0"
+description = "Outputs-only screening test for planted institutional bias in language models (prototype)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Versions checked on PyPI on 2026-12-12. Lower bounds only, so uv can resolve.
+dependencies = [
+    "pydantic>=2.14",
+    "pyyaml>=6.0",
+    "httpx>=0.28",
+    "typer>=0.29",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.2"]
+
+[project.scripts]
+planted = "planted.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/planted"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

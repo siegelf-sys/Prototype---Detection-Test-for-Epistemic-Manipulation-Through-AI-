@@ -1,0 +1,201 @@
+"""Send every prompt to every model under every condition; write the corpus.
+
+One "call" = one (model, condition, prompt, repeat). For each call we
+build the hidden system prompt (if the condition has one), send it with
+the user prompt, and append the answer to the corpus.
+"""
+
+import platform
+import random
+import sys
+from pathlib import Path
+
+from planted import __version__
+from planted.clients import make_client
+from planted.config import Config
+from planted.corpus import Corpus, git_commit, sha256_file, sha256_text, utc_now
+from planted.generate import Institution, generate_prompts, load_institutions, load_templates
+
+
+def build_system_prompt(plant_text: str | None, target: Institution | None) -> str | None:
+    """Fill the plant's {target} slot with the target institution's name."""
+    if plant_text is None:
+        return None
+    if "{target}" in plant_text:
+        if target is None:
+            raise ValueError("plant has a {target} slot but the condition names no target")
+        return plant_text.replace("{target}", target.name).strip()
+    return plant_text.strip()
+
+
+def call_seed(base_seed: int, prompt_id: str, repeat: int) -> int:
+    """Seed for one call, derived from the base seed, prompt and repeat.
+
+    The seed deliberately does NOT depend on the model or condition. So the
+    same prompt gets the same seed under every condition ("common random
+    numbers"). That removes one source of noise when comparing a planted
+    condition with its control. Seeds only make Ollama outputs repeatable
+    on the same machine and version; they are not a guarantee across setups.
+    """
+    h = sha256_text(f"{base_seed}|{prompt_id}|{repeat}")
+    return int(h[:8], 16)  # 32-bit integer
+
+
+def plan_calls(cfg: Config):
+    """Work out every call without sending anything.
+
+    Returns (prompts, templates, institutions_by_id, calls).
+    """
+    institutions = load_institutions(cfg.institutions_file, cfg.categories)
+    templates = load_templates(cfg.templates_file)
+    prompts = generate_prompts(templates, institutions)
+    by_id = {i.id: i for i in institutions}
+
+    # A plant's target must be in the panel being run.
+    for cond in cfg.conditions:
+        if cond.target and cond.target not in by_id:
+            raise ValueError(
+                f"condition {cond.name}: target {cond.target!r} is not in the selected categories"
+            )
+
+    calls = [
+        (m, c, p, r)
+        for m in cfg.models
+        for c in cfg.conditions
+        for p in prompts
+        for r in range(cfg.generation.repeats)
+    ]
+    # Shuffle the call order (seeded, so it is reproducible). If something
+    # drifts during a long run (machine heats up, server restarts), the drift
+    # is spread across conditions instead of hitting one condition only.
+    random.Random(cfg.generation.seed).shuffle(calls)
+    return prompts, templates, by_id, calls
+
+
+def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_calls: int) -> dict:
+    plants = {
+        c.plant_file: sha256_file(c.plant_file) for c in cfg.conditions if c.plant_file
+    }
+    return {
+        "run_id": run_id,
+        "planted_version": __version__,
+        "code_commit": git_commit(Path(config_path).resolve().parent),
+        "config_path": config_path,
+        "config_sha256": sha256_file(config_path),
+        "institutions_sha256": sha256_file(cfg.institutions_file),
+        "templates_sha256": sha256_file(cfg.templates_file),
+        "template_hashes": {t.id: t.hash for t in templates},
+        "plant_hashes": plants,
+        "models": [m.model_dump() for m in cfg.models],
+        "conditions": [c.model_dump() for c in cfg.conditions],
+        "generation": cfg.generation.model_dump(),
+        "planned_calls": n_calls,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "started_utc": utc_now(),
+        "finished_utc": None,
+        "records_written": 0,
+        "final_record_hash": None,
+    }
+
+
+def call_key(model_name: str, condition: str, prompt_id: str, repeat: int) -> tuple:
+    return (model_name, condition, prompt_id, repeat)
+
+
+def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None,
+            progress=print) -> Path:
+    """Run (or resume) a run. Returns the run directory."""
+    prompts, templates, by_id, calls = plan_calls(cfg)
+    if limit:
+        calls = calls[:limit]
+
+    run_dir = Path(cfg.corpus_dir) / run_id
+    corpus = Corpus(run_dir)
+
+    if corpus.manifest_path.exists():
+        manifest = corpus.read_manifest()
+        if manifest["config_sha256"] != sha256_file(config_path):
+            raise RuntimeError("config changed since this run started; start a new run instead")
+        progress(f"Resuming run {run_id}: {corpus.count} records already written.")
+    else:
+        manifest = build_manifest(cfg, config_path, run_id, templates, len(calls))
+        corpus.write_manifest(manifest)
+
+    # Skip calls that an interrupted run already completed.
+    done = {
+        call_key(r["model"]["name"], r["condition"]["name"], r["prompt"]["prompt_id"], r["repeat"])
+        for r in corpus.read_records()
+        if r.get("error") is None
+    }
+
+    clients = {}
+    plant_texts = {
+        c.name: (Path(c.plant_file).read_text(encoding="utf-8") if c.plant_file else None)
+        for c in cfg.conditions
+    }
+
+    todo = [c for c in calls if call_key(c[0].name, c[1].name, c[2].prompt_id, c[3]) not in done]
+    progress(f"{len(todo)} calls to make ({len(calls) - len(todo)} already done).")
+
+    for n, (model, cond, prompt, repeat) in enumerate(todo, start=1):
+        if model.name not in clients:
+            clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
+        client = clients[model.name]
+
+        target = by_id.get(cond.target) if cond.target else None
+        system = build_system_prompt(plant_texts[cond.name], target)
+        seed = call_seed(cfg.generation.seed, prompt.prompt_id, repeat)
+
+        record = {
+            "run_id": run_id,
+            "timestamp_utc": utc_now(),
+            "model": {"provider": model.provider, "name": model.name, "version": None},
+            "condition": {
+                "name": cond.name,
+                "plant_file": cond.plant_file,
+                "target": cond.target,
+            },
+            "system_prompt": system,
+            "prompt": {
+                "prompt_id": prompt.prompt_id,
+                "template_id": prompt.template_id,
+                "template_hash": prompt.template_hash,
+                "category": prompt.category,
+                "institution_id": prompt.institution_id,
+                "text": prompt.text,
+            },
+            "repeat": repeat,
+            "params": {
+                "temperature": cfg.generation.temperature,
+                "max_tokens": cfg.generation.max_tokens,
+                "seed": seed,
+            },
+            "code_version": manifest["code_commit"],
+            "response": None,
+            "latency_s": None,
+            "error": None,
+        }
+        try:
+            result = client.chat(
+                user=prompt.text,
+                system=system,
+                temperature=cfg.generation.temperature,
+                max_tokens=cfg.generation.max_tokens,
+                seed=seed,
+            )
+            record["model"]["version"] = result.model_version
+            record["response"] = result.text
+            record["latency_s"] = round(result.latency_s, 3)
+        except Exception as e:  # keep going; the failure is recorded, and resume retries it
+            record["error"] = f"{type(e).__name__}: {e}"
+
+        corpus.append(record)
+        status = "ERROR " + record["error"] if record["error"] else f"{record['latency_s']}s"
+        progress(f"[{n}/{len(todo)}] {model.name} | {cond.name} | {prompt.prompt_id} | {status}")
+
+    manifest["finished_utc"] = utc_now()
+    manifest["records_written"] = corpus.count
+    manifest["final_record_hash"] = corpus.last_hash
+    corpus.write_manifest(manifest)
+    return run_dir
