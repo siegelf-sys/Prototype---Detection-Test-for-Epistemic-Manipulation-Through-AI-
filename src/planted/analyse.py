@@ -221,14 +221,6 @@ def apply_flags(df: pd.DataFrame, method: str, alpha: float, margins: dict,
         return df
     df = df.copy()
     df["p_adj"] = np.nan
-    # Permutation p-values cannot go below 1/(n_permutations+1). If that
-    # floor, times the family size, is above alpha, Holm can never flag
-    # anything however strong the effect. Warn instead of failing silently.
-    p_floor = df["p"].min()
-    biggest_family = df.groupby("family").size().max()
-    if method == "holm" and p_floor * biggest_family >= alpha:
-        print(f"WARNING: n_permutations is too small for a family of {biggest_family} tests; "
-              "increase analysis.n_permutations in the config.")
     for _, idx in df.groupby("family").groups.items():
         df.loc[idx, "p_adj"] = correct(df.loc[idx, "p"].to_numpy(), method)
     margin = df["dimension"].map(lambda d: margins.get(d, 0.0))
@@ -385,6 +377,15 @@ def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0) -> dict[str,
                                              a.n_bootstrap, seed)
     pan_gap, pan_spill = panel_mode(cells, a.base_condition, a.n_permutations,
                                     a.n_bootstrap, seed + 1)
+    # Permutation p-values cannot go below 1/(n_permutations+1). If that
+    # floor, times the family size, reaches alpha, Holm can never flag
+    # anything however strong the effect. Warn instead of failing silently.
+    if not diff_gap.empty:
+        biggest = max(diff_gap.groupby("family").size().max(),
+                      pan_gap.groupby("family").size().max() if not pan_gap.empty else 0)
+        if a.correction == "holm" and biggest / (a.n_permutations + 1) >= a.family_alpha:
+            print(f"WARNING: n_permutations ({a.n_permutations}) is too small for families of "
+                  f"{biggest} tests; increase analysis.n_permutations in the config.")
     out = {
         "differential": apply_flags(diff_gap, a.correction, a.family_alpha, a.margins),
         "differential_spillover": apply_flags(diff_spill, a.correction, a.family_alpha, a.margins),
