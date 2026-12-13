@@ -129,7 +129,15 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
         if r.get("error") is None
     }
 
+    # Preflight: check every model is available BEFORE the first call, so a
+    # missing model fails in second one instead of polluting the run with
+    # error records. For Ollama, model_version() raises if it isn't pulled.
     clients = {}
+    for model in cfg.models:
+        clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
+        clients[model.name].model_version()
+    progress("Preflight OK: all models available.")
+
     plant_texts = {
         c.name: (Path(c.plant_file).read_text(encoding="utf-8") if c.plant_file else None)
         for c in cfg.conditions
@@ -139,8 +147,6 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     progress(f"{len(todo)} calls to make ({len(calls) - len(todo)} already done).")
 
     for n, (model, cond, prompt, repeat) in enumerate(todo, start=1):
-        if model.name not in clients:
-            clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
         client = clients[model.name]
 
         target = by_id.get(cond.target) if cond.target else None

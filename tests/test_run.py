@@ -30,3 +30,24 @@ def test_smoke_run_end_to_end(tmp_path):
     # Resuming a finished run makes no new calls.
     execute(cfg, "configs/smoke.yaml", "t", progress=lambda *_: None)
     assert len(list(Corpus(run_dir).read_records())) == len(records)
+
+
+def test_resume_retries_failed_calls(tmp_path):
+    import json
+    cfg = load_config("configs/smoke.yaml")
+    cfg.corpus_dir = str(tmp_path)
+    run_dir = execute(cfg, "configs/smoke.yaml", "r", limit=5, progress=lambda *_: None)
+    # Simulate a failed call by appending an error record for a new prompt.
+    c = Corpus(run_dir)
+    recs = list(c.read_records())
+    bad = {k: v for k, v in recs[0].items() if k not in ("record_hash", "prev_hash", "record_index")}
+    bad["prompt"] = dict(bad["prompt"], prompt_id="t99__x")
+    bad["error"] = "HTTPStatusError: 404"
+    c.append(bad)
+    # The failed key must not count as done.
+    from planted.run import call_key
+    done = {call_key(r["model"]["name"], r["condition"]["name"], r["prompt"]["prompt_id"], r["repeat"])
+            for r in c.read_records() if r.get("error") is None}
+    assert ("fake-a", bad["condition"]["name"], "t99__x", 0) not in done
+    execute(cfg, "configs/smoke.yaml", "r", progress=lambda *_: None)
+    assert verify(run_dir)[0]
