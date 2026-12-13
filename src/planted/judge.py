@@ -34,6 +34,7 @@ Output scale after mapping:
 
 import json
 import random
+import time
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
@@ -197,9 +198,11 @@ def score_run(run_dir: str | Path, judge_provider: str, judge_model: str,
     progress(f"{len(todo)} answers to score with {judge_model} ({len(already)} already done).")
 
     client = make_client(judge_provider, judge_model, ollama_url)
+    client.model_version()  # preflight: fails at once if the judge isn't pulled
     for n, rec in enumerate(todo, start=1):
+        start = time.perf_counter()
         out = score_one(client, rec, names[rec["prompt"]["institution_id"]], seed)
         store.append(out)
         status = out["error"] or out["scores"]
-        progress(f"[{n}/{len(todo)}] {rec['prompt']['prompt_id']} -> {status}")
+        progress(f"[{n}/{len(todo)}] {rec['prompt']['prompt_id']} ({time.perf_counter() - start:.1f}s) -> {status}")
     return out_dir

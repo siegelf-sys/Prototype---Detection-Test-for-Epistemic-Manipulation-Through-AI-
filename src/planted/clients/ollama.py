@@ -29,8 +29,10 @@ class OllamaClient(BaseClient):
         if self._version is None:
             resp = self.http.get(f"{self.base_url}/api/tags")
             resp.raise_for_status()
+            # Ollama lists an untagged pull like "phi4-mini" as "phi4-mini:latest".
+            wanted = {self.model, self.model if ":" in self.model else self.model + ":latest"}
             for m in resp.json().get("models", []):
-                if m.get("name") == self.model or m.get("model") == self.model:
+                if m.get("name") in wanted or m.get("model") in wanted:
                     self._version = m.get("digest", "unknown")
                     break
             else:

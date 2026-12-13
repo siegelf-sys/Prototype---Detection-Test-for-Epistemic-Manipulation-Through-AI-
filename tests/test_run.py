@@ -51,3 +51,12 @@ def test_resume_retries_failed_calls(tmp_path):
     assert ("fake-a", bad["condition"]["name"], "t99__x", 0) not in done
     execute(cfg, "configs/smoke.yaml", "r", progress=lambda *_: None)
     assert verify(run_dir)[0]
+
+
+def test_ollama_untagged_name_matches_latest():
+    import httpx
+    from planted.clients.ollama import OllamaClient
+    c = OllamaClient("phi4-mini")
+    c.http = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"models": [{"name": "phi4-mini:latest", "digest": "d1"}]})))
+    assert c.model_version() == "d1"
