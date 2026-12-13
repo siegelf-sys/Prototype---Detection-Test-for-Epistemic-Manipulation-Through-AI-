@@ -8,6 +8,7 @@ Commands:
   planted label-sample   export answers for you to hand-label
   planted agreement      Krippendorff's alpha between judges and you
   planted analyse  peer gaps, differential + panel tests, spillover
+  planted view     read-only browser page of answers
   planted validate later milestone
 """
 
@@ -163,6 +164,19 @@ def analyse(
     typer.echo("\nFlags per deployed model (table / model / condition):")
     typer.echo(summary.to_string(index=False))
     typer.echo(f"\nFull tables (estimates, 95% CIs, raw and adjusted p): {out}")
+
+
+@app.command()
+def view(
+    run_dir: Path = typer.Argument(None, help="Default: the most recently updated run"),
+    blind: bool = typer.Option(False, "--blind", help="Hide condition and system prompt "
+                                                       "(use before hand labelling)"),
+):
+    """Open a read-only browser page of a run's answers and judge scores."""
+    from planted.view import write_view
+
+    out = write_view(run_dir, blind=blind)
+    typer.echo(f"Opened {out} in your browser. Re-run the command to refresh.")
 
 
 @app.command()

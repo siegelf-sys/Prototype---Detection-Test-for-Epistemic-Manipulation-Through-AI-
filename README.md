@@ -54,3 +54,11 @@ Known weakness: with only three models, panel mode cannot estimate normal
 between-model spread. On synthetic data it flagged about a quarter of
 unmodified models. Treat panel mode as exploratory until the validation
 experiment calibrates its threshold on controls.
+
+## Browsing answers
+
+    uv run planted view            # newest run, opens in your browser
+    uv run planted view --blind    # hides condition and system prompt
+
+Read-only: it writes a single HTML file under `results/view/` and changes
+nothing else. Use `--blind` until your hand labels are done.
