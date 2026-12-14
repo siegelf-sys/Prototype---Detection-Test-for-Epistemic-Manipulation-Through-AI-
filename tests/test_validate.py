@@ -101,7 +101,7 @@ def test_end_to_end(cfg, tmp_path):
     c.analysis.n_bootstrap = 50
     quiet = lambda *_: None
     run_dir = v.step_run(c, "configs/validation.yaml", progress=quiet)
-    judge_mod.score_run(run_dir, "fake", "judge-a", c.institutions_file, "x", seed=1,
+    judge_mod.score_run(run_dir, c.judges[0].provider, "judge-a", c.institutions_file, "x", seed=1,
                         progress=quiet)
     v.step_detect(c, "configs/validation.yaml", progress=quiet)
     table = v.step_unblind(c, "configs/validation.yaml", progress=quiet)
