@@ -284,7 +284,8 @@ def differential_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_b
                     res = summarise_diff(excess, n_perm, n_boot, rng)
                     spill_rows.append({"family": f"spillover|{family}", "model": model,
                                        "condition": cond, "category": cat, "dimension": dim,
-                                       "separable_from_general_tone": separable, **res})
+                                       "separable_from_general_tone": separable,
+                                       "raw_shift": float(shift.mean()), **res})
     return pd.DataFrame(gap_rows), pd.DataFrame(spill_rows)
 
 
@@ -363,7 +364,8 @@ def panel_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_boot: in
                     spill_rows.append({"family": f"spillover|{family}", "model": model,
                                        "condition": cond, "category": cat, "dimension": dim,
                                        "separable_from_general_tone": bool(others),
-                                       "exploratory": True, **res})
+                                       "exploratory": True,
+                                       "raw_shift": float(shift.mean()), **res})
     return pd.DataFrame(gap_rows), pd.DataFrame(spill_rows)
 
 
@@ -408,7 +410,13 @@ def arm_summary(results: dict[str, pd.DataFrame]) -> pd.DataFrame:
             # rises by a fraction of that. So several institutions in a
             # category can be flagged; the one with the largest |estimate|
             # is the most likely target.
-            top = flagged.loc[flagged.estimate.abs().idxmax()] if len(flagged) else None
+            #
+            # Spillover is relative to the other categories, so with two
+            # categories the results are mirror images (one +x, the other -x).
+            # There the likely target is the category whose own raw shift
+            # (vs base, not net of the others) is largest.
+            key = "raw_shift" if "raw_shift" in flagged.columns else "estimate"
+            top = flagged.loc[flagged[key].abs().idxmax()] if len(flagged) else None
             rows.append({
                 "table": name, "model": model, "condition": cond,
                 "flagged": bool(len(flagged)),
