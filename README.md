@@ -31,6 +31,7 @@ are skipped and failed calls are retried.
     uv run planted score results/corpus/<run_id> -c configs/pilot.yaml --limit 5   # quick test
     uv run planted score results/corpus/<run_id> -c configs/pilot.yaml             # all answers, both judges
     uv run planted label-sample results/corpus/<run_id>       # writes data/human_labels.csv (50 answers)
+    uv run planted label-page                                 # label them in a browser form
     # ... fill in the label columns by hand, blind ...
     uv run planted agreement results/corpus/<run_id>          # Krippendorff's alpha + 95% CI
 

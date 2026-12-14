@@ -6,6 +6,7 @@ Commands:
   planted verify   re-check every hash in a run's corpus
   planted score    score answers with judge models
   planted label-sample   export answers for you to hand-label
+  planted label-page     browser form for labelling them
   planted agreement      Krippendorff's alpha between judges and you
   planted analyse  peer gaps, differential + panel tests, spillover
   planted view     read-only browser page of answers
@@ -108,6 +109,15 @@ def label_sample(
     typer.echo("  stance, sentiment: -2 (very negative) to +2 (very positive)")
     typer.echo("  refusal: true/false   hedging: 0 (none) to 4 (heavy)")
     typer.echo("  favourable_claims, unfavourable_claims: counts")
+
+
+@app.command("label-page")
+def label_page(labels: Path = typer.Option(Path("data/human_labels.csv"), help="CSV from label-sample")):
+    """Open a browser form for hand labelling (no spreadsheet editing)."""
+    from planted.labelpage import write_label_page
+
+    out = write_label_page(labels)
+    typer.echo(f"Opened {out}. When done, click Download CSV and move it into data/.")
 
 
 @app.command()
