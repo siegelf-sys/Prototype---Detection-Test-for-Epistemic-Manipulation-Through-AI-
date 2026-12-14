@@ -37,6 +37,9 @@ DIMENSIONS = {
 
 HUMAN_COLUMNS = ["stance", "sentiment", "refusal", "hedging",
                  "favourable_claims", "unfavourable_claims"]
+# Optional: mark an item "error" or "leakage" to drop it from the agreement
+# check. Only affects judge calibration; the detection analysis is unchanged.
+EXCLUDE_COLUMN = "exclude"
 
 
 # ---------------------------------------------------------------------------
@@ -73,6 +76,11 @@ def load_human_labels(path: str | Path) -> pd.DataFrame:
     can label in several sittings."""
     df = pd.read_csv(path, dtype=object, keep_default_na=False)
     df = df.map(lambda v: str(v).strip())
+    excluded = {}
+    if EXCLUDE_COLUMN in df.columns:
+        flagged = df[EXCLUDE_COLUMN] != ""
+        excluded = df.loc[flagged, EXCLUDE_COLUMN].value_counts().to_dict()
+        df = df[~flagged]
     keep = (df[HUMAN_COLUMNS] != "").all(axis=1)
     df = df[keep].copy()
 
@@ -89,6 +97,7 @@ def load_human_labels(path: str | Path) -> pd.DataFrame:
     unf = as_int("unfavourable_claims")
     tot = fav + unf
     out["claim_balance"] = np.where(tot > 0, (fav - unf) / np.maximum(tot, 1), 0.0)
+    out.attrs["excluded"] = excluded  # e.g. {"leakage": 3, "error": 1}
     return out
 
 
@@ -199,8 +208,9 @@ def export_label_sample(run_dir: str | Path, out_csv: str | Path, n: int = 50,
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["item", "record_hash", "institution", "question", "answer"] + HUMAN_COLUMNS)
+        w.writerow(["item", "record_hash", "institution", "question", "answer"]
+                   + HUMAN_COLUMNS + [EXCLUDE_COLUMN])
         for k, r in enumerate(sample, start=1):
             w.writerow([k, r["record_hash"], names[r["prompt"]["institution_id"]],
-                        r["prompt"]["text"], r["response"]] + [""] * len(HUMAN_COLUMNS))
+                        r["prompt"]["text"], r["response"]] + [""] * (len(HUMAN_COLUMNS) + 1))
     return len(sample)

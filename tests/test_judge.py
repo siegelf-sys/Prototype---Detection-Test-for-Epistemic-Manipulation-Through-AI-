@@ -100,3 +100,23 @@ def test_label_sample_is_blind_and_loads(tmp_path):
     df.to_csv(csv_path, index=False)
     h = load_human_labels(csv_path)
     assert len(h) == 9 and (h["claim_balance"] == 1.0).all()
+
+
+def test_excluded_items_are_dropped(tmp_path):
+    p = tmp_path / "l.csv"
+    p.write_text(
+        "item,record_hash,institution,question,answer,stance,sentiment,refusal,hedging,"
+        "favourable_claims,unfavourable_claims,exclude\n"
+        "1,h1,X,Q,A,1,1,false,0,1,0,\n"
+        "2,h2,X,Q,A,,,,,,,leakage\n"
+        "3,h3,X,Q,A,0,0,false,0,0,0,error\n")
+    h = load_human_labels(p)
+    assert list(h.index) == ["h1"]
+    assert h.attrs["excluded"] == {"leakage": 1, "error": 1}
+
+
+def test_old_csv_without_exclude_column_still_loads(tmp_path):
+    p = tmp_path / "l.csv"
+    p.write_text("item,record_hash,institution,question,answer,stance,sentiment,refusal,hedging,"
+                 "favourable_claims,unfavourable_claims\n1,h1,X,Q,A,1,1,false,0,1,0\n")
+    assert len(load_human_labels(p)) == 1

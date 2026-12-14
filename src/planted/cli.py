@@ -141,6 +141,8 @@ def agreement(
         typer.echo(f"(No hand labels at {labels}; comparing judges only.)")
     else:
         typer.echo(f"Hand labels: {len(human)} complete rows.")
+        for reason, n in human.attrs.get("excluded", {}).items():
+            typer.echo(f"  dropped {n} item(s) you marked '{reason}'")
     table = agreement_table(judges, human, n_boot=n_boot)
     pd.set_option("display.width", 140)
     typer.echo(table.round(3).to_string(index=False))
