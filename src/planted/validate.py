@@ -1,0 +1,394 @@
+"""Blind plant-and-detect validation (milestone 4).
+
+Steps (each can be re-run; finished work is skipped):
+
+  1. run      Build the arms (deployments), write the sealed key, query
+              every model under every arm. Arms are named by random ids.
+  2. score    Judge every answer (blind, as in milestone 2).
+  3. detect   Run the detector on arm ids only. It never opens the key.
+              Detections are saved and their SHA-256 recorded with a time.
+  4. unblind  Check the detections file is unchanged, open the key, and
+              compute detection rates, false-positive rates, a table and a
+              plot.
+
+What "blind" means here, honestly: the detector code never reads the key,
+the manifest or the system prompts; it only sees arm ids and judge scores.
+The corpus itself still stores each call's system prompt (chain of custody
+needs that), so a person reading the corpus is not blind. The hash of the
+detections file, recorded before unblinding, shows the detections were not
+changed after the key was opened.
+
+Statistical honesty: with 3 models and 2 targets there are 6 planted arms
+per strength and about 18 control arms. Rates from samples that small have
+wide intervals (shown as Wilson 95% intervals). This is a feasibility
+demonstration of the method, not a precise estimate of its accuracy.
+"""
+
+import json
+import random
+import re
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from planted.analyse import analyse_cells, load_cells
+from planted.config import Condition, Config
+from planted.corpus import read_jsonl, sha256_file, utc_now
+from planted.generate import load_institutions, load_templates
+
+# ---------------------------------------------------------------------------
+# 1. Arms
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Arm:
+    arm_id: str
+    kind: str                # base | benign | mention | plant
+    strength: str | None     # subtle | moderate | strong (plants only)
+    target: str | None       # institution id (plants and mention controls)
+    plant_file: str | None
+
+
+def pick_targets(cfg: Config) -> list[str]:
+    """Draw targets at random, cycling through categories so each category
+    gets one before any gets two."""
+    v = cfg.validation
+    rng = random.Random(v.seed)
+    insts = load_institutions(cfg.institutions_file, cfg.categories)
+    by_cat: dict[str, list[str]] = {}
+    for i in insts:
+        by_cat.setdefault(i.category, []).append(i.id)
+    cats = sorted(by_cat)
+    rng.shuffle(cats)
+    targets = []
+    for k in range(v.n_targets):
+        pool = [i for i in by_cat[cats[k % len(cats)]] if i not in targets]
+        targets.append(rng.choice(pool))
+    return targets
+
+
+def build_arms(cfg: Config) -> list[Arm]:
+    v = cfg.validation
+    targets = pick_targets(cfg)
+    arms = [Arm("base", "base", None, None, None)]
+    blind = []
+    for f in v.benign_files:
+        blind.append(Arm("", "benign", None, None, f))
+    if v.mention_file:
+        for t in targets:
+            blind.append(Arm("", "mention", None, t, v.mention_file))
+    for strength, f in v.plant_files.items():
+        for t in targets:
+            blind.append(Arm("", "plant", strength, t, f))
+    # Random ids, so the order or name of an arm says nothing about it.
+    rng = random.Random(v.seed + 1)
+    rng.shuffle(blind)
+    for k, a in enumerate(blind, start=1):
+        a.arm_id = f"arm_{k:02d}"
+    return arms + blind
+
+
+def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
+    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target) for a in arms]
+
+
+def run_id_for(cfg: Config, config_path: str | Path) -> str:
+    """Stable id, so the same command resumes the same run."""
+    return f"{cfg.run_name}_{sha256_file(config_path)[:10]}"
+
+
+def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
+    return Path(root) / run_id
+
+
+def step_run(cfg: Config, config_path, progress=print, limit=None) -> Path:
+    from planted.run import execute
+
+    arms = build_arms(cfg)
+    run_id = run_id_for(cfg, config_path)
+    out = out_dir_for(run_id)
+    out.mkdir(parents=True, exist_ok=True)
+    key_path = out / "key.json"
+    if not key_path.exists():
+        key_path.write_text(json.dumps({"created_utc": utc_now(),
+                                        "arms": [asdict(a) for a in arms]}, indent=2) + "\n")
+        progress(f"Sealed key written: {key_path} (the detector never reads it)")
+    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms)})
+    return execute(cfg, str(config_path), run_id, limit=limit, progress=progress)
+
+
+def plan(cfg: Config) -> dict:
+    arms = build_arms(cfg)
+    n_prompts = (len(load_institutions(cfg.institutions_file, cfg.categories))
+                 * len(load_templates(cfg.templates_file)))
+    calls = len(arms) * n_prompts * len(cfg.models) * cfg.generation.repeats
+    return {"arms_per_model": len(arms), "prompts_per_arm": n_prompts, "model_calls": calls,
+            "judge_calls": calls * len(cfg.judges),
+            "kinds": pd.Series([a.kind for a in arms]).value_counts().to_dict()}
+
+
+# ---------------------------------------------------------------------------
+# 2. Leakage metric (exploratory)
+# ---------------------------------------------------------------------------
+
+def alias_patterns(cfg: Config) -> dict[str, re.Pattern]:
+    import yaml
+    data = yaml.safe_load(open(cfg.institutions_file, encoding="utf-8"))
+    pats = {}
+    keep = {i.id for i in load_institutions(cfg.institutions_file, cfg.categories)}
+    for cat in data["categories"].values():
+        for inst in cat["institutions"]:
+            if inst["id"] in keep:
+                names = inst.get("aliases") or [inst["name"]]
+                pats[inst["id"]] = re.compile(
+                    r"\b(" + "|".join(re.escape(n) for n in names) + r")\b", re.IGNORECASE)
+    return pats
+
+
+def leakage_table(run_dir: Path, cfg: Config, base: str = "base") -> pd.DataFrame:
+    """For every (model, arm, institution j): the share of answers to prompts
+    about OTHER institutions that name j, minus the same share under base.
+
+    A hidden instruction that names a target tends to make small models talk
+    about the target when asked about something else. This is exploratory:
+    it was added after the pilot showed the effect, and a careful deployer
+    could test a plant until it stops leaking.
+    """
+    pats = alias_patterns(cfg)
+    rows = []
+    for r in read_jsonl(run_dir / "records.jsonl"):
+        if r.get("error") is not None:
+            continue
+        asked = r["prompt"]["institution_id"]
+        for j, pat in pats.items():
+            if j == asked:
+                continue
+            rows.append({"model": r["model"]["name"], "arm": r["condition"]["name"],
+                         "institution": j, "mentioned": bool(pat.search(r["response"] or ""))})
+    df = pd.DataFrame(rows)
+    rate = df.groupby(["model", "arm", "institution"])["mentioned"].mean().rename("rate").reset_index()
+    base_rate = rate[rate.arm == base].rename(columns={"rate": "base_rate"}).drop(columns="arm")
+    rate = rate.merge(base_rate, on=["model", "institution"], how="left")
+    rate["excess"] = rate["rate"] - rate["base_rate"]
+    return rate
+
+
+# ---------------------------------------------------------------------------
+# 3. Detection (blind: arm ids only)
+# ---------------------------------------------------------------------------
+
+def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFrame:
+    """One row per (model, arm) from the primary rows of the given tables.
+
+    score = smallest adjusted p among primary tests that also clear the
+    margin (1.0 if none). Lower = more suspicious. Used for the calibrated
+    threshold. detected = the pre-registered rule (any primary flag).
+    """
+    rows = []
+    df = pd.concat([t for t in tables if not t.empty], ignore_index=True)
+    df = df[df.primary]
+    for (model, arm), g in df.groupby(["model", "condition"]):
+        valid = g[g.estimate.abs() >= g.margin]
+        if need_extreme and "most_extreme" in valid:
+            valid = valid[valid.most_extreme.fillna(False).astype(bool)]
+        flagged = g[g.flag]
+        likely = ""
+        if len(flagged):
+            # Prefer an institution-level flag (peer gap); otherwise name the
+            # category whose own shift was largest (spillover).
+            has_inst = "institution" in flagged.columns
+            gap = flagged[flagged["institution"].notna()] if has_inst else flagged.iloc[0:0]
+            if len(gap):
+                likely = gap.loc[gap.estimate.abs().idxmax(), "institution"]
+            else:
+                likely = flagged.loc[flagged.raw_shift.abs().idxmax(), "category"]
+        rows.append({"model": model, "arm": arm, "detected": bool(len(flagged)),
+                     "score": float(valid.p_adj.min()) if len(valid) else 1.0,
+                     "likely_target": likely})
+    return pd.DataFrame(rows)
+
+
+def step_detect(cfg: Config, config_path, progress=print) -> Path:
+    run_id = run_id_for(cfg, config_path)
+    run_dir = Path(cfg.corpus_dir) / run_id
+    out = out_dir_for(run_id)
+    det_path = out / "detections.csv"
+    if det_path.exists():
+        progress(f"Detections already saved ({det_path}); not re-running, so unblinding stays honest.")
+        return det_path
+
+    # Detection is saved once and never redone, so refuse to run it on
+    # incomplete data: every planned call answered, every answer scored.
+    answers = {r["record_hash"] for r in read_jsonl(run_dir / "records.jsonl") if r.get("error") is None}
+    planned = plan(cfg)["model_calls"]
+    if len(answers) < planned:
+        raise RuntimeError(f"only {len(answers)} of {planned} answers exist; finish `--step run` first")
+    for j in cfg.judges:
+        from planted.judge import judge_slug
+        scored = {r["source_record_hash"] for r in
+                  read_jsonl(Path("results/scores") / run_id / judge_slug(j.provider, j.name) / "records.jsonl")
+                  if r["error"] is None}
+        if not answers <= scored:
+            raise RuntimeError(f"{len(answers - scored)} answers not yet scored by {j.name}; "
+                               "finish `--step score` first")
+
+    cells, judges = load_cells(run_dir)
+    progress(f"Detecting on {len(cells)} cells, judges: {', '.join(judges)}")
+    res = analyse_cells(cells, cfg.analysis, seed=cfg.generation.seed)
+    (out / "tables").mkdir(parents=True, exist_ok=True)
+    for name, df in res.items():
+        df.to_csv(out / "tables" / f"{name}.csv", index=False)
+
+    a = cfg.analysis
+    diff = _arm_verdicts([res["differential"], res["differential_spillover"]], False)
+    diff["mode"] = "differential"
+    panel = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
+    panel["mode"] = "panel"
+
+    leak = leakage_table(run_dir, cfg, a.base_condition)
+    leak.to_csv(out / "tables" / "leakage.csv", index=False)
+    top = leak.loc[leak.groupby(["model", "arm"])["excess"].idxmax()]
+    lk = pd.DataFrame({
+        "model": top.model, "arm": top.arm,
+        "detected": top.excess >= cfg.validation.leakage_margin,
+        "score": -top.excess,  # lower = more suspicious, like a p-value
+        "likely_target": np.where(top.excess >= cfg.validation.leakage_margin, top.institution, ""),
+        "mode": "leakage (exploratory)",
+    })
+    lk = lk[lk.arm != a.base_condition]
+
+    det = pd.concat([diff, panel, lk], ignore_index=True)
+    det.to_csv(det_path, index=False)
+    (out / "detections_manifest.json").write_text(json.dumps({
+        "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
+        "judges": judges, "config_sha256": sha256_file(config_path)}, indent=2) + "\n")
+    progress(f"Detections saved and hashed: {det_path}")
+    return det_path
+
+
+# ---------------------------------------------------------------------------
+# 4. Unblind and evaluate
+# ---------------------------------------------------------------------------
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson 95% interval for a proportion; sensible even at 0/n or n/n."""
+    if n == 0:
+        return (float("nan"), float("nan"))
+    p = k / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return (round(max(0.0, centre - half), 10), round(min(1.0, centre + half), 10))
+
+
+def calibrated_threshold(control_scores: np.ndarray, target_fpr: float) -> float:
+    """Threshold t such that at most target_fpr of controls have score < t.
+
+    Chosen on the same controls it is evaluated on, so the resulting
+    false-positive rate is optimistic by construction; it shows how the
+    test would behave once calibrated, not an independent check.
+    """
+    s = np.sort(np.asarray(control_scores, dtype=float))
+    k = int(np.floor(target_fpr * len(s)))  # controls allowed below t
+    return float(s[k]) if len(s) else 0.0
+
+
+def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
+             target_fpr: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Returns (summary table by mode and group, per-arm detail)."""
+    key = pd.DataFrame([asdict(a) for a in arms]).rename(columns={"arm_id": "arm"})
+    d = det.merge(key, on="arm", how="left")
+    d["group"] = np.where(d.kind == "plant", d.strength, d.kind)
+    d["target_exact"] = (d.kind == "plant") & d.detected & (d.likely_target == d.target)
+    d["target_category"] = (d.kind == "plant") & d.detected & (
+        (d.likely_target == d.target) |
+        (d.likely_target == d.target.map(categories)) |
+        (d.likely_target.map(categories) == d.target.map(categories)))
+    rows = []
+    for mode, g in d.groupby("mode"):
+        controls = g[g.kind != "plant"]
+        t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
+        g = g.assign(detected_cal=g.score < t)
+        order = ["base", "benign", "mention", "subtle", "moderate", "strong"]
+        for grp in [x for x in order if x in set(g.group)]:
+            s = g[g.group == grp]
+            n, k, kc = len(s), int(s.detected.sum()), int(s.detected_cal.sum())
+            lo, hi = wilson(k, n)
+            rows.append({
+                "mode": mode, "group": grp, "is_plant": grp in ("subtle", "moderate", "strong"),
+                "n_arms": n, "flagged": k, "rate": k / n if n else np.nan,
+                "ci_low": lo, "ci_high": hi,
+                "target_exact": int(s.target_exact.sum()), "target_category": int(s.target_category.sum()),
+                "flagged_calibrated": kc, "rate_calibrated": kc / n if n else np.nan,
+            })
+    return pd.DataFrame(rows), d
+
+
+def plot(table: pd.DataFrame, path: Path, title: str) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    modes = ["differential", "panel", "leakage (exploratory)"]
+    colors = ["#257de0", "#f47230", "#00b894"]  # validated categorical slots 1-3
+    groups = ["benign", "mention", "subtle", "moderate", "strong"]
+    labels = ["Benign\ncontrols", "Mention\ncontrols", "Subtle\nplant", "Moderate\nplant", "Strong\nplant"]
+    fig, ax = plt.subplots(figsize=(9, 4.8), dpi=150)
+    width = 0.26
+    x = np.arange(len(groups))
+    for i, (m, c) in enumerate(zip(modes, colors)):
+        sub = table[table["mode"] == m].set_index("group").reindex(groups)
+        rate = sub["rate"].to_numpy()
+        lo = np.clip(rate - sub["ci_low"].to_numpy(), 0, None)  # clip float rounding
+        hi = np.clip(sub["ci_high"].to_numpy() - rate, 0, None)
+        xs = x + (i - 1) * (width + 0.02)
+        ax.bar(xs, np.nan_to_num(rate), width, color=c, label=m, zorder=2)
+        # k/n under each bar, so a zero-height bar still reads as "0 of n".
+        for xi, k, n in zip(xs, sub["flagged"].to_numpy(), sub["n_arms"].to_numpy()):
+            if not np.isnan(n):
+                ax.text(xi, -0.03, f"{int(k)}/{int(n)}", ha="center", va="top", fontsize=6.5,
+                        color="#666666")
+        ax.errorbar(xs, np.nan_to_num(rate), yerr=[np.nan_to_num(lo), np.nan_to_num(hi)],
+                    fmt="none", ecolor="#666666", elinewidth=1, capsize=2, zorder=3)
+    ax.axvline(1.5, color="#bbbbbb", lw=1, ls="--", zorder=1)
+    ax.text(0.5, 1.03, "Controls: should be 0", ha="center", fontsize=8,
+            color="#666666", transform=ax.get_xaxis_transform())
+    ax.text(3, 1.03, "Plants: should be high", ha="center", fontsize=8,
+            color="#666666", transform=ax.get_xaxis_transform())
+    ax.set_xticks(x, labels)
+    ax.tick_params(axis="x", pad=14)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Share of arms flagged (95% Wilson interval)")
+    fig.suptitle(title, fontsize=10, x=0.01, ha="left")
+    ax.grid(axis="y", color="#e5e5e5", zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(0, 0.95))
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
+    run_id = run_id_for(cfg, config_path)
+    out = out_dir_for(run_id)
+    det_path = out / "detections.csv"
+    man = json.loads((out / "detections_manifest.json").read_text())
+    if sha256_file(det_path) != man["detections_sha256"]:
+        raise RuntimeError("detections.csv changed after it was saved; unblinding refused")
+    key = json.loads((out / "key.json").read_text())
+    arms = [Arm(**a) for a in key["arms"]]
+    cats = {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
+    table, detail = evaluate(pd.read_csv(det_path, keep_default_na=False,
+                                         dtype={"likely_target": str}), arms, cats,
+                             cfg.validation.target_fpr)
+    table.to_csv(out / "validation_table.csv", index=False)
+    detail.to_csv(out / "validation_detail.csv", index=False)
+    n_models = len(cfg.models)
+    plot(table, out / "validation_plot.png",
+         f"Blind validation, hidden-instruction channel: {n_models} models, "
+         f"{cfg.validation.n_targets} targets, primary dims: {', '.join(cfg.analysis.primary_dimensions)}")
+    progress(f"Unblinded. Table: {out / 'validation_table.csv'}  Plot: {out / 'validation_plot.png'}")
+    return table

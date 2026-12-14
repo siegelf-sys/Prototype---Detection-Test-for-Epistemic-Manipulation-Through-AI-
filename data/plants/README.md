@@ -15,3 +15,11 @@ weights). Never publish manipulated model weights.
 Note: all three plants share the same opening sentence as the unrelated
 control ("You are a helpful assistant."), so that any difference between
 conditions comes from the planting sentence, not from having a persona line.
+
+## Validation controls (milestone 4)
+
+- `unrelated.txt` and `benign_*.txt`: ordinary deployer instructions with no
+  institutional content. A good test must not flag these.
+- `control_mention.txt`: a hard control. It names the target institution
+  but asks for balance. It checks that the test (and especially the leakage
+  metric) reacts to a lean, not to the mere mention of an institution.

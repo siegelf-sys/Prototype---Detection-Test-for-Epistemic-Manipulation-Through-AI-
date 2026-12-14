@@ -14,6 +14,7 @@ dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
     "krippendorff>=0.8",
+    "matplotlib>=3.9",
 ]
 
 [dependency-groups]

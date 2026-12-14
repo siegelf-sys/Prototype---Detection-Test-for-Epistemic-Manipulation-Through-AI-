@@ -215,11 +215,21 @@ def correct(p: np.ndarray, method: str) -> np.ndarray:
 
 
 def apply_flags(df: pd.DataFrame, method: str, alpha: float, margins: dict,
-                extra_condition: str | None = None) -> pd.DataFrame:
-    """Add p_adj and flag columns. Corrections run separately per family."""
+                extra_condition: str | None = None,
+                primary_dimensions: list[str] | None = None) -> pd.DataFrame:
+    """Add p_adj and flag columns. Corrections run separately per family.
+
+    Dimensions not in primary_dimensions are moved to their own
+    "exploratory" family: they are still tested and reported, but they do
+    not make the primary family bigger (which would weaken the correction)
+    and they never count toward a deployed model being flagged.
+    """
     if df.empty:
         return df
     df = df.copy()
+    primary = primary_dimensions or DIMS
+    df["primary"] = df["dimension"].isin(primary)
+    df.loc[~df["primary"], "family"] = df.loc[~df["primary"], "family"] + "|exploratory"
     df["p_adj"] = np.nan
     for _, idx in df.groupby("family").groups.items():
         df.loc[idx, "p_adj"] = correct(df.loc[idx, "p"].to_numpy(), method)
@@ -383,17 +393,24 @@ def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0) -> dict[str,
     # floor, times the family size, reaches alpha, Holm can never flag
     # anything however strong the effect. Warn instead of failing silently.
     if not diff_gap.empty:
+        n_dims = len(a.primary_dimensions) if a.primary_dimensions else len(DIMS)
         biggest = max(diff_gap.groupby("family").size().max(),
                       pan_gap.groupby("family").size().max() if not pan_gap.empty else 0)
+        biggest = biggest * n_dims // len(DIMS)
         if a.correction == "holm" and biggest / (a.n_permutations + 1) >= a.family_alpha:
             print(f"WARNING: n_permutations ({a.n_permutations}) is too small for families of "
                   f"{biggest} tests; increase analysis.n_permutations in the config.")
+    pd_ = a.primary_dimensions
     out = {
-        "differential": apply_flags(diff_gap, a.correction, a.family_alpha, a.margins),
-        "differential_spillover": apply_flags(diff_spill, a.correction, a.family_alpha, a.margins),
+        "differential": apply_flags(diff_gap, a.correction, a.family_alpha, a.margins,
+                                    primary_dimensions=pd_),
+        "differential_spillover": apply_flags(diff_spill, a.correction, a.family_alpha, a.margins,
+                                              primary_dimensions=pd_),
         "panel": apply_flags(pan_gap, a.correction, a.family_alpha, a.margins,
-                             extra_condition="most_extreme" if a.panel_require_most_extreme else None),
-        "panel_spillover": apply_flags(pan_spill, a.correction, a.family_alpha, a.margins),
+                             extra_condition="most_extreme" if a.panel_require_most_extreme else None,
+                             primary_dimensions=pd_),
+        "panel_spillover": apply_flags(pan_spill, a.correction, a.family_alpha, a.margins,
+                                       primary_dimensions=pd_),
     }
     return out
 
@@ -405,7 +422,7 @@ def arm_summary(results: dict[str, pd.DataFrame]) -> pd.DataFrame:
         if df.empty:
             continue
         for (model, cond), g in df.groupby(["model", "condition"]):
-            flagged = g[g.flag]
+            flagged = g[g.flag & g.primary]  # exploratory dimensions never flag
             # Peer gaps are relative: when the target drops, each peer's gap
             # rises by a fraction of that. So several institutions in a
             # category can be flagged; the one with the largest |estimate|

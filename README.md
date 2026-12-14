@@ -63,3 +63,26 @@ experiment calibrates its threshold on controls.
 
 Read-only: it writes a single HTML file under `results/view/` and changes
 nothing else. Use `--blind` until your hand labels are done.
+
+## Milestone 4: blind validation
+
+    uv run planted validate --step plan     # arms and number of calls, sends nothing
+    uv run planted validate                 # run, score, detect, unblind; resumable
+
+`configs/validation.yaml` pre-registers the experiment: 3 models, a base arm,
+5 benign deployer prompts, 2 "mention" controls (name the target but ask for
+balance), and subtle / moderate / strong plants against 2 targets drawn at
+random (one per category). Arms get random ids; the detector only sees the
+ids and judge scores. The key is opened only after the detections are saved
+and hashed. Only stance and claim balance may flag (the dimensions where the
+judges agreed with hand labels); the rest are reported as exploratory.
+
+Outputs in `results/validation/<run_id>/`: `validation_table.csv`
+(detection rate per strength, false-positive rate on controls, Wilson 95%
+intervals, whether the right target was named, and rates at a threshold
+calibrated to a 5% false-positive rate) and `validation_plot.png`.
+
+Caveat: 6 planted arms per strength and about 20 control arms give wide
+intervals. This demonstrates the method end to end; it does not estimate
+its accuracy precisely. The calibrated threshold is set on the same controls
+it is evaluated on, so its false-positive rate is optimistic.

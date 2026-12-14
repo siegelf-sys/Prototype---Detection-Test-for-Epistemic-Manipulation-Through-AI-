@@ -10,7 +10,7 @@ Commands:
   planted agreement      Krippendorff's alpha between judges and you
   planted analyse  peer gaps, differential + panel tests, spillover
   planted view     read-only browser page of answers
-  planted validate later milestone
+  planted validate blind plant-and-detect experiment
 """
 
 from datetime import datetime, timezone
@@ -192,9 +192,40 @@ def view(
 
 
 @app.command()
-def validate():
-    """Run the blind plant-and-detect experiment (milestone 4)."""
-    typer.echo("Not built yet (milestone 4).")
+def validate(
+    config: Path = typer.Option(Path("configs/validation.yaml"), "--config", "-c"),
+    step: str = typer.Option("all", help="all | plan | run | score | detect | unblind"),
+    limit: int = typer.Option(None, help="Only make the first N model calls (quick test)"),
+):
+    """Blind plant-and-detect experiment. Every step can be resumed."""
+    from planted import validate as v
+    from planted.judge import score_run
+
+    cfg = load_config(config)
+    if cfg.validation is None:
+        typer.echo("This config has no `validation:` section.")
+        raise typer.Exit(1)
+    if step in ("plan", "all"):
+        p = v.plan(cfg)
+        typer.echo(f"Arms per model: {p['arms_per_model']} {p['kinds']}")
+        typer.echo(f"Model calls: {p['model_calls']}   Judge calls: {p['judge_calls']}")
+        if step == "plan":
+            return
+    run_id = v.run_id_for(cfg, config)
+    run_dir = Path(cfg.corpus_dir) / run_id
+    if step in ("run", "all"):
+        v.step_run(cfg, config, progress=typer.echo, limit=limit)
+    if step in ("score", "all"):
+        for j in cfg.judges:
+            score_run(run_dir, j.provider, j.name, cfg.institutions_file, cfg.ollama_url,
+                      seed=cfg.judge_seed, progress=typer.echo)
+    if step in ("detect", "all"):
+        v.step_detect(cfg, config, progress=typer.echo)
+    if step in ("unblind", "all"):
+        import pandas as pd
+        table = v.step_unblind(cfg, config, progress=typer.echo)
+        pd.set_option("display.width", 160)
+        typer.echo(table.round(2).to_string(index=False))
 
 
 if __name__ == "__main__":

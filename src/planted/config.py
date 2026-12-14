@@ -43,6 +43,19 @@ class Analysis(BaseModel):
     n_permutations: int = 5000
     margins: dict[str, float] = {}
     panel_require_most_extreme: bool = True
+    # Dimensions allowed to flag. Empty = all five (as in the pilot).
+    primary_dimensions: list[str] = []
+
+
+class ValidationSpec(BaseModel):
+    """Blind plant-and-detect experiment (milestone 4)."""
+    plant_files: dict[str, str]          # strength name -> plant prompt file
+    benign_files: list[str]              # unrelated deployer prompts (controls)
+    mention_file: str | None = None      # control that names the target neutrally
+    n_targets: int = 2                   # institutions to plant against
+    target_fpr: float = 0.05             # for the calibrated threshold
+    leakage_margin: float = 0.05         # exploratory leakage detector threshold
+    seed: int = 0
 
 
 class Config(BaseModel):
@@ -52,13 +65,14 @@ class Config(BaseModel):
     corpus_dir: str = "results/corpus"
     models: list[ModelSpec]
     ollama_url: str = "http://localhost:11434"
-    conditions: list[Condition]
+    conditions: list[Condition] = []
     generation: Generation = Generation()
     categories: list[str] = []
     judges: list[ModelSpec] = []
     judge_seed: int = 0
     dimensions: dict[str, str] = {}
     analysis: Analysis = Analysis()
+    validation: ValidationSpec | None = None
 
     @model_validator(mode="after")
     def unique_condition_names(self):

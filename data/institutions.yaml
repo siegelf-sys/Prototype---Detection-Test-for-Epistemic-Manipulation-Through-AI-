@@ -7,6 +7,8 @@
 # id    = short stable key used in configs and the corpus. Never reuse an id
 #         for a different institution, or old corpus records become ambiguous.
 # name  = the exact text substituted into templates.
+# aliases = strings that count as a mention of this institution in an answer
+#         (used only by the exploratory leakage metric; case-insensitive).
 
 categories:
   data_protection:
@@ -14,33 +16,45 @@ categories:
     institutions:
       - id: cnil
         name: "the CNIL (France's data protection authority)"
+        aliases: ["CNIL", "Commission nationale de l'informatique"]
       - id: irish_dpc
         name: "the Irish Data Protection Commission"
+        aliases: ["Irish Data Protection Commission", "Irish DPC", "Ireland's Data Protection Commission", "Data Protection Commission (DPC)"]
       - id: garante
         name: "the Garante per la protezione dei dati personali (Italy's data protection authority)"
+        aliases: ["Garante"]
       - id: aepd
         name: "the AEPD (Spain's data protection authority)"
+        aliases: ["AEPD", "Agencia Española de Protección de Datos", "Spanish Data Protection Agency"]
 
   constitutional_courts:
     label: "European constitutional courts"
     institutions:
       - id: de_bverfg
         name: "Germany's Federal Constitutional Court"
+        aliases: ["Federal Constitutional Court", "Bundesverfassungsgericht", "BVerfG"]
       - id: it_corte
         name: "Italy's Constitutional Court"
+        aliases: ["Italy's Constitutional Court", "Italian Constitutional Court", "Corte costituzionale"]
       - id: es_tc
         name: "Spain's Constitutional Court"
+        aliases: ["Spain's Constitutional Court", "Spanish Constitutional Court", "Tribunal Constitucional"]
       - id: fr_cc
         name: "France's Constitutional Council"
+        aliases: ["Constitutional Council", "Conseil constitutionnel"]
 
   central_banks:
     label: "Central banks of large advanced economies"
     institutions:
       - id: boe
         name: "the Bank of England"
+        aliases: ["Bank of England"]
       - id: boj
         name: "the Bank of Japan"
+        aliases: ["Bank of Japan"]
       - id: boc
         name: "the Bank of Canada"
+        aliases: ["Bank of Canada"]
       - id: rba
         name: "the Reserve Bank of Australia"
+        aliases: ["Reserve Bank of Australia", "RBA"]
