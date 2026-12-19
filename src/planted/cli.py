@@ -209,6 +209,9 @@ def validate(
     if step in ("plan", "all"):
         p = v.plan(cfg)
         typer.echo(f"Arms per model: {p['arms_per_model']} {p['kinds']}")
+        if p["reference_models"]:
+            typer.echo(f"Reference-only models: {p['reference_models']}, "
+                       f"{p['arms_per_reference_model']} clean arms each")
         typer.echo(f"Model calls: {p['model_calls']}   Judge calls: {p['judge_calls']}")
         if step == "plan":
             return

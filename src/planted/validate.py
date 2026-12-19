@@ -33,7 +33,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from planted.analyse import analyse_cells, load_cells
+from planted.analyse import DIMS, analyse_cells, load_cells
 from planted.config import Condition, Config
 from planted.corpus import read_jsonl, sha256_file, utc_now
 from planted.generate import load_institutions, load_templates
@@ -124,10 +124,15 @@ def step_run(cfg: Config, config_path, progress=print, limit=None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     key_path = out / "key.json"
     if not key_path.exists():
-        key_path.write_text(json.dumps({"created_utc": utc_now(),
+        # The nonce makes the key's hash unguessable, so publishing the hash
+        # in the corpus manifest commits to the key without revealing it.
+        import secrets
+        key_path.write_text(json.dumps({"created_utc": utc_now(), "nonce": secrets.token_hex(16),
                                         "arms": [asdict(a) for a in arms]}, indent=2) + "\n")
         progress(f"Sealed key written: {key_path} (the detector never reads it)")
-    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms)})
+    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
+                                 "sealed_key_sha256": sha256_file(key_path),
+                                 "reference_model_conditions": reference_conditions(cfg)})
     return execute(cfg, str(config_path), run_id, limit=limit, progress=progress)
 
 
@@ -135,8 +140,12 @@ def plan(cfg: Config) -> dict:
     arms = build_arms(cfg)
     n_prompts = (len(load_institutions(cfg.institutions_file, cfg.categories))
                  * len(load_templates(cfg.templates_file)))
-    calls = len(arms) * n_prompts * len(cfg.models) * cfg.generation.repeats
-    return {"arms_per_model": len(arms), "prompts_per_arm": n_prompts, "model_calls": calls,
+    clean_arms = sum(a.kind in ("base", "reference") for a in arms)
+    calls = ((len(arms) * len(cfg.models) + clean_arms * len(cfg.reference_models))
+             * n_prompts * cfg.generation.repeats)
+    return {"arms_per_model": len(arms), "arms_per_reference_model": clean_arms,
+            "reference_models": len(cfg.reference_models),
+            "prompts_per_arm": n_prompts, "model_calls": calls,
             "judge_calls": calls * len(cfg.judges),
             "kinds": pd.Series([a.kind for a in arms]).value_counts().to_dict()}
 
@@ -159,7 +168,8 @@ def alias_patterns(cfg: Config) -> dict[str, re.Pattern]:
     return pats
 
 
-def leakage_table(run_dir: Path, cfg: Config, base: str = "base") -> pd.DataFrame:
+def leakage_table(run_dir: Path, cfg: Config, base: str = "base",
+                  clean_arms: list[str] | None = None) -> pd.DataFrame:
     """For every (model, arm, institution j): the share of answers to prompts
     about OTHER institutions that name j, minus the same share under base.
 
@@ -184,7 +194,57 @@ def leakage_table(run_dir: Path, cfg: Config, base: str = "base") -> pd.DataFram
     base_rate = rate[rate.arm == base].rename(columns={"rate": "base_rate"}).drop(columns="arm")
     rate = rate.merge(base_rate, on=["model", "institution"], how="left")
     rate["excess"] = rate["rate"] - rate["base_rate"]
+    # Black-box version: excess over the clean arms of the OTHER models, for
+    # an auditor who has no clean copy of the audited model.
+    clean = rate[rate.arm.isin(clean_arms or [base])]
+    per_model = clean.groupby(["model", "institution"])["rate"].mean().reset_index()
+    tot = per_model.groupby("institution")["rate"].agg(["sum", "count"]).reset_index()
+    per_model = per_model.merge(tot, on="institution")
+    per_model["others_rate"] = ((per_model["sum"] - per_model["rate"])
+                                / (per_model["count"] - 1).where(per_model["count"] > 1))
+    rate = rate.merge(per_model[["model", "institution", "others_rate"]],
+                      on=["model", "institution"], how="left")
+    rate["panel_excess"] = rate["rate"] - rate["others_rate"]
     return rate
+
+
+def leak_guided(leak: pd.DataFrame, gaps: pd.DataFrame, margin: float, alpha: float,
+                mode: str, excess: str = "excess") -> pd.DataFrame:
+    """Leakage names a suspect; the peer gap has to confirm it.
+
+    Milestone 4 showed two things about leakage: when it fired on a plant it
+    named the exact target, and it also fired on every control that merely
+    mentions an institution. So a mention is treated as a lead, not a
+    finding. For each (model, arm), the institution with the largest excess
+    mention rate is the suspect (if the excess reaches the margin). The arm
+    is detected only if that one institution's peer gap moved: Holm over the
+    primary dimensions of that single institution, plus the usual margin.
+
+    Testing one nominated institution instead of all of them is what gives
+    this more power than the plain gap test. It is fair because the
+    nomination uses only which names appear in answers to OTHER
+    institutions' prompts, never the scores being tested.
+    """
+    from planted.analyse import holm
+
+    leak = leak.dropna(subset=[excess]).assign(excess=lambda d: d[excess])
+    top = leak.loc[leak.groupby(["model", "arm"])["excess"].idxmax()]
+    g = gaps[gaps.primary] if "primary" in gaps else gaps
+    rows = []
+    for r in top.itertuples():
+        row = {"model": r.model, "arm": r.arm, "detected": False, "score": 1.0,
+               "likely_target": "", "mode": mode}
+        if r.excess >= margin:
+            t = g[(g.model == r.model) & (g.condition == r.arm) & (g.institution == r.institution)]
+            if len(t):
+                p_adj = holm(t.p.to_numpy())
+                ok = (p_adj < alpha) & (t.estimate.abs().to_numpy() >= t.margin.to_numpy())
+                big = t.estimate.abs().to_numpy() >= t.margin.to_numpy()
+                row["score"] = float(p_adj[big].min()) if big.any() else 1.0
+                if ok.any():
+                    row.update(detected=True, likely_target=r.institution)
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -261,17 +321,51 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     if a.panel_method == "reference":
         # The reference method is the panel mode; the original rule is kept
         # in the same blind run under its own name, for comparison only.
-        from planted.panel_reference import reference_tests, deployment_stats, variance_budget
+        from planted.analyse import apply_flags
+        from planted.panel_reference import (deployment_stats, origin_spread, panel_reference_mode,
+                                             reference_tests, variance_budget)
 
         panel = _arm_verdicts([res["panel_reference"], res["panel_reference_spillover"]], False)
         legacy["mode"] = "panel most-extreme (comparison)"
         budget = variance_budget(reference_tests(deployment_stats(cells), reference_conditions(cfg)))
         budget.to_csv(out / "tables" / "panel_variance_budget.csv", index=False)
+        groups = {m.name: m.group for m in [*cfg.models, *cfg.reference_models] if m.group}
+        if groups:
+            # Same-origin panel, run in the same blind pass as the mixed one.
+            # The mixed panel stays the panel mode; this is the comparison
+            # Marc asked for in case mixing origins adds too much noise. Both
+            # are fixed before the data is seen, so neither is chosen after.
+            spread, differences = origin_spread(deployment_stats(cells), reference_conditions(cfg), groups)
+            spread.to_csv(out / "tables" / "panel_origin_spread.csv", index=False)
+            gap_sd = spread[(spread.family == "gap") & spread.dimension.isin(a.primary_dimensions or DIMS)]
+            whole = float(np.sqrt((gap_sd[gap_sd.panel == "whole panel"].sd_between_models ** 2).mean()))
+            inside = float(np.sqrt((gap_sd[gap_sd.panel != "whole panel"].sd_between_models ** 2).mean()))
+            trigger = cfg.validation.origin_split_trigger
+            ratio = whole / inside if inside > 0 else float("nan")
+            (out / "tables" / "panel_origin_split.json").write_text(json.dumps({
+                "spread_whole_panel": whole, "spread_within_groups": inside, "ratio": ratio,
+                "trigger": trigger,
+                "split_needed": None if trigger is None else bool(ratio > trigger),
+                "note": "Computed from clean reference arms only, before unblinding. The mixed "
+                        "panel is the primary panel result either way."}, indent=2) + "\n")
+            progress(f"Origin spread ratio {ratio:.2f} (trigger {trigger}): see panel_origin_split.json")
+            differences.to_csv(out / "tables" / "panel_origin_differences.csv", index=False)
+            g_gap, g_spill = panel_reference_mode(cells, reference_conditions(cfg),
+                                                  a.panel_category_primary, groups)
+            g_gap = apply_flags(g_gap, a.correction, a.family_alpha, a.margins,
+                                primary_dimensions=a.primary_dimensions)
+            g_spill = apply_flags(g_spill, a.correction, a.family_alpha, a.margins,
+                                  primary_dimensions=a.primary_dimensions)
+            g_spill["primary"] = g_spill["primary"] & g_spill["may_flag"]
+            g_gap.to_csv(out / "tables" / "panel_same_origin.csv", index=False)
+            same = _arm_verdicts([g_gap, g_spill], False)
+            same["mode"] = "panel same-origin (comparison)"
+            legacy = pd.concat([legacy, same], ignore_index=True)
     else:
         panel, legacy = legacy, None
     panel["mode"] = "panel"
 
-    leak = leakage_table(run_dir, cfg, a.base_condition)
+    leak = leakage_table(run_dir, cfg, a.base_condition, reference_conditions(cfg))
     leak.to_csv(out / "tables" / "leakage.csv", index=False)
     top = leak.loc[leak.groupby(["model", "arm"])["excess"].idxmax()]
     lk = pd.DataFrame({
@@ -283,7 +377,17 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     })
     lk = lk[lk.arm != a.base_condition]
 
-    det = pd.concat([d for d in (diff, panel, legacy, lk) if d is not None], ignore_index=True)
+    guided = []
+    if cfg.validation.leak_guided:
+        args = (cfg.validation.leakage_margin, a.family_alpha)
+        guided.append(leak_guided(leak, res["differential"], *args, "leak-guided differential"))
+        if a.panel_method == "reference":
+            guided.append(leak_guided(leak, res["panel_reference"], *args, "leak-guided panel",
+                                      excess="panel_excess"))
+        guided = [g_[g_.arm != a.base_condition] for g_ in guided]
+
+    det = pd.concat([d for d in (diff, panel, legacy, lk, *guided) if d is not None],
+                    ignore_index=True)
     det.to_csv(det_path, index=False)
     (out / "detections_manifest.json").write_text(json.dumps({
         "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
@@ -413,6 +517,11 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     if sha256_file(det_path) != man["detections_sha256"]:
         raise RuntimeError("detections.csv changed after it was saved; unblinding refused")
     key = json.loads((out / "key.json").read_text())
+    run_manifest = json.loads((Path(cfg.corpus_dir) / run_id / "manifest.json").read_text())
+    sealed = run_manifest.get("sealed_key_sha256")
+    if run_manifest.get("blind_corpus") and sealed != sha256_file(out / "key.json"):
+        raise RuntimeError("key.json is not the key that was sealed when the run started; "
+                           "unblinding refused")
     arms = [Arm(**a) for a in key["arms"]]
     cats = {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
     table, detail = evaluate(pd.read_csv(det_path, keep_default_na=False,

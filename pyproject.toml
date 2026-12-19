@@ -1,6 +1,6 @@
 [project]
 name = "planted"
-version = "0.1.0"
+version = "2.0.0"
 description = "Outputs-only screening test for planted institutional bias in language models (prototype)"
 readme = "README.md"
 license = "MIT"

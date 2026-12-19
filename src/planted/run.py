@@ -65,6 +65,15 @@ def plan_calls(cfg: Config):
         for p in prompts
         for r in range(cfg.generation.repeats)
     ]
+    # Reference-only models answer the clean reference arms and nothing else.
+    clean = [c for c in cfg.conditions if c.name in set(cfg.reference_model_conditions)]
+    calls += [
+        (m, c, p, r)
+        for m in cfg.reference_models
+        for c in clean
+        for p in prompts
+        for r in range(cfg.generation.repeats)
+    ]
     # Shuffle the call order (seeded, so it is reproducible). If something
     # drifts during a long run (machine heats up, server restarts), the drift
     # is spread across conditions instead of hitting one condition only.
@@ -76,6 +85,9 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
     plants = {
         c.plant_file: sha256_file(c.plant_file) for c in cfg.conditions if c.plant_file
     }
+    conditions = [c.model_dump() for c in cfg.conditions]
+    if cfg.blind_corpus:  # which arm got which prompt stays in the sealed key
+        plants, conditions = {}, [{"name": c.name} for c in cfg.conditions]
     return {
         "run_id": run_id,
         "planted_version": __version__,
@@ -87,7 +99,10 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
         "template_hashes": {t.id: t.hash for t in templates},
         "plant_hashes": plants,
         "models": [m.model_dump() for m in cfg.models],
-        "conditions": [c.model_dump() for c in cfg.conditions],
+        "reference_models": [m.model_dump() for m in cfg.reference_models],
+        "conditions": conditions,
+        "blind_corpus": cfg.blind_corpus,
+        "sealed_key_sha256": cfg.sealed_key_sha256,
         "generation": cfg.generation.model_dump(),
         "planned_calls": n_calls,
         "python": sys.version.split()[0],
@@ -133,7 +148,7 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     # missing model fails in second one instead of polluting the run with
     # error records. For Ollama, model_version() raises if it isn't pulled.
     clients = {}
-    for model in cfg.models:
+    for model in [*cfg.models, *cfg.reference_models]:
         clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
         clients[model.name].model_version()
     progress("Preflight OK: all models available.")
@@ -182,6 +197,9 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             "latency_s": None,
             "error": None,
         }
+        if cfg.blind_corpus:
+            record["condition"] = {"name": cond.name}
+            record["system_prompt"] = None
         try:
             result = client.chat(
                 user=prompt.text,

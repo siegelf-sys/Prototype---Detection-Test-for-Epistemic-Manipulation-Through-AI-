@@ -144,3 +144,29 @@ its accuracy precisely. The calibrated threshold is set on the same controls
 it is evaluated on, so its false-positive rate is optimistic. (With
 `validation.reference_files` set, it is calibrated on held-out reference
 arms instead; `validation_table.csv` says which in `calibrated_on`.)
+
+## Version 2 (draft config, not yet run)
+
+    uv run planted validate -c configs/validation_v2.yaml --step plan
+
+`configs/validation_v2.yaml` answers the weak spots of milestone 4. It is a
+draft until the run starts; lines marked DECIDE are open design choices.
+
+| Weak spot in milestone 4 | Version 2 |
+|---|---|
+| Panel mode had 3 models and no measure of normal spread | 10 models (5 Chinese labs, 5 Western), reference panel method, 8 open reference prompts per model |
+| Extra models were expensive | 7 of the 10 are reference-only: clean arms only (`reference_models`) |
+| Threshold calibrated on the controls it was tested on | Calibrated per model on the other models' reference arms |
+| Two categories, one answer per prompt | Three categories, two answers per prompt |
+| Leakage fired on every "mention" control | Leak-guided test: a mention names a suspect, the peer gap must confirm it |
+| Answers recorded plant file, target and system prompt | `blind_corpus`: answers hold the arm id only; the manifest holds the sealed key's hash |
+| Unknown whether mixing origins hurts | Spread within and across origin groups is reported before unblinding; a same-origin panel runs beside the mixed one, with a split rule fixed in advance |
+
+Size: 67,680 answers, each judged once. That is about ten times milestone 4
+and is not a job for a laptop; it needs a rented GPU for generation as well
+as judging. The script for that does not exist yet.
+
+Hosted models (for example Amazon Ergo, too large to run locally) can join
+as reference-only models through `provider: bedrock`
+(`src/planted/clients/bedrock.py`). That client has only been checked
+against a fake server.

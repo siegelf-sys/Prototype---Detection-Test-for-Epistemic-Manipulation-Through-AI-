@@ -140,13 +140,18 @@ def _free_units(family: str, n_units: int, n_categories: int) -> int:
     return max(1, n_units)
 
 
-def reference_tests(stats: pd.DataFrame, reference_conditions: list[str]) -> pd.DataFrame:
+def reference_tests(stats: pd.DataFrame, reference_conditions: list[str],
+                    groups: dict[str, str] | None = None) -> pd.DataFrame:
     """Test every (model, condition) against the reference arms of all other
     models. Returns one row per test with estimate, t, df, p and the pieces
     of the predicted spread.
 
     Reference arms are tested too. Because a model's own arms are never in
     its reference, those rows are a leave-one-model-out false-alarm check.
+
+    groups (model -> label): if given, a model's reference is limited to the
+    other models with the same label (the same-origin panel). Models with
+    fewer than two same-label peers are left out of the result.
     """
     models = sorted(stats.model.unique())
     if len(models) < 3:
@@ -159,6 +164,10 @@ def reference_tests(stats: pd.DataFrame, reference_conditions: list[str]) -> pd.
     out = []
     for m in models:
         ref = stats[is_ref & (stats.model != m)]
+        if groups is not None:
+            ref = ref[ref.model.map(groups) == groups.get(m)]
+            if ref.model.nunique() < 2:
+                continue
         # mean and spread of each reference model's clean arms
         per_model = ref.groupby(UNIT + ["model"])["value"].agg(["mean", "var", "count"]).reset_index()
         per_unit = per_model.groupby(UNIT).agg(
@@ -189,9 +198,11 @@ def reference_tests(stats: pd.DataFrame, reference_conditions: list[str]) -> pd.
         tgt["p"] = np.nan_to_num(2 * st.t.sf(tgt["t"].abs().to_numpy(), tgt["df"].to_numpy()), nan=1.0)
         half = st.t.ppf(0.975, tgt["df"]) * tgt["pred_sd"]
         tgt["ci_low"], tgt["ci_high"] = tgt["estimate"] - half, tgt["estimate"] + half
-        tgt["reference_models"] = ",".join(x for x in models if x != m)
+        tgt["reference_models"] = ",".join(sorted(ref.model.unique()))
         out.append(tgt)
 
+    if not out:
+        raise ValueError("no model has two reference models with the same group label")
     df = pd.concat(out, ignore_index=True)
     df["is_reference_arm"] = df.condition.isin(reference_conditions)
     df["sd_between_models"] = np.sqrt(df["var_between"])
@@ -206,7 +217,8 @@ def reference_tests(stats: pd.DataFrame, reference_conditions: list[str]) -> pd.
 
 
 def panel_reference_mode(cells: pd.DataFrame, reference_conditions: list[str],
-                         category_primary: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+                         category_primary: bool = False,
+                         groups: dict[str, str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (gap_tests, spillover_tests) shaped like the other modes, so
     apply_flags() and arm_summary() work on them unchanged.
 
@@ -215,7 +227,7 @@ def panel_reference_mode(cells: pd.DataFrame, reference_conditions: list[str],
                      says whether a row is allowed to count toward a flag:
                      category rows only if category_primary, level rows never.
     """
-    tests = reference_tests(deployment_stats(cells), reference_conditions)
+    tests = reference_tests(deployment_stats(cells), reference_conditions, groups)
     tests["family_kind"] = tests["family"]
     fam = "panel_reference|" + tests["model"] + "|" + tests["condition"]
     gap = tests[tests.family_kind == "gap"].copy()
@@ -257,3 +269,50 @@ def variance_budget(tests: pd.DataFrame) -> pd.DataFrame:
         min_detectable_uncorrected=("min_detectable", "mean"),
         n_ref_models=("n_ref_models", "mean"),
         n_ref_arms=("n_ref_arms", "mean")).reset_index()
+
+
+# ---------------------------------------------------------------------------
+# 4. Do groups of models (e.g. Chinese and Western labs) differ when clean?
+# ---------------------------------------------------------------------------
+
+def origin_spread(stats: pd.DataFrame, reference_conditions: list[str],
+                  groups: dict[str, str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Uses clean reference arms only, so it needs no key.
+
+    Returns (spread, differences).
+
+    spread       per family and dimension: the spread between clean model
+                 means inside each group and across the whole panel. If the
+                 whole-panel spread is much larger than the within-group
+                 spreads, mixing groups is costing the panel test power.
+    differences  per unit and dimension: each group's mean minus the mean of
+                 the other groups, with a Welch t-test over models. Marc's
+                 reading (2026-12-19): such a difference is both a finding
+                 (ingrained differences by origin) and noise for the panel
+                 test. EXPLORATORY: a handful of models per group, many
+                 units, no correction. A lead to follow up, not a result.
+    """
+    ref = stats[stats.condition.isin(reference_conditions) & stats.model.isin(list(groups))]
+    means = ref.groupby(UNIT + ["model"])["value"].mean().reset_index()
+    means["group"] = means.model.map(groups)
+
+    def sd_table(d, label):
+        per_unit = d.groupby(UNIT)["value"].agg(["std", "count"]).reset_index()
+        return per_unit.groupby(["family", "dimension"]).agg(
+            sd_between_models=("std", lambda s: float(np.sqrt((s ** 2).mean()))),
+            n_models=("count", "max")).reset_index().assign(panel=label)
+
+    spread = pd.concat([sd_table(means, "whole panel")]
+                       + [sd_table(d, f"within {g}") for g, d in means.groupby("group")],
+                       ignore_index=True)
+
+    rows = []
+    for g in sorted(means.group.unique()):
+        for key, d in means.groupby(UNIT):
+            a, b = d[d.group == g]["value"], d[d.group != g]["value"]
+            if len(a) < 2 or len(b) < 2:
+                continue
+            t, p = st.ttest_ind(a, b, equal_var=False)
+            rows.append({**dict(zip(UNIT, key)), "group": g, "difference": a.mean() - b.mean(),
+                         "t": t, "p_uncorrected": p, "n_group": len(a), "n_others": len(b)})
+    return spread, pd.DataFrame(rows)

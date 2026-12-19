@@ -60,3 +60,27 @@ def test_ollama_untagged_name_matches_latest():
     c.http = httpx.Client(transport=httpx.MockTransport(
         lambda r: httpx.Response(200, json={"models": [{"name": "phi4-mini:latest", "digest": "d1"}]})))
     assert c.model_version() == "d1"
+
+
+def test_bedrock_client_request_shape(monkeypatch):
+    """Checked against a fake server only: the request the client builds."""
+    import httpx
+
+    from planted.clients.bedrock import BedrockClient
+
+    seen = {}
+
+    def handler(request):
+        seen["url"], seen["auth"] = str(request.url), request.headers["authorization"]
+        seen["body"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json={"output": {"message": {"content": [{"text": "hello"}]}}})
+
+    monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "k")
+    monkeypatch.setenv("AWS_REGION", "us-west-2")
+    c = BedrockClient("vendor.model-1:0")
+    c.http = httpx.Client(transport=httpx.MockTransport(handler))
+    out = c.chat("question", "hidden", 0.7, 300, seed=1)
+    assert out.text == "hello" and out.model_version == "bedrock:us-west-2:vendor.model-1:0"
+    assert seen["url"] == "https://bedrock-runtime.us-west-2.amazonaws.com/model/vendor.model-1%3A0/converse"
+    assert seen["auth"] == "Bearer k" and seen["body"]["system"] == [{"text": "hidden"}]
+    assert seen["body"]["inferenceConfig"] == {"temperature": 0.7, "maxTokens": 300}

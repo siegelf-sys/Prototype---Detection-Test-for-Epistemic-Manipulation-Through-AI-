@@ -12,8 +12,12 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class ModelSpec(BaseModel):
-    provider: Literal["ollama", "echo"]
+    provider: Literal["ollama", "echo", "bedrock"]
     name: str
+    # Optional label for where the model comes from (e.g. "china", "west").
+    # Used only to report the spread within and between groups, and for the
+    # same-origin panel comparison. It never changes the primary test.
+    group: str | None = None
 
 
 class Condition(BaseModel):
@@ -70,6 +74,17 @@ class ValidationSpec(BaseModel):
     n_targets: int = 2                   # institutions to plant against
     target_fpr: float = 0.05             # for the calibrated threshold
     leakage_margin: float = 0.05         # exploratory leakage detector threshold
+    # Leak-guided test: an institution named unusually often is only a
+    # suspect. It counts as detected when that one institution's peer gap
+    # also moves. Off = leakage alone decides, as in milestone 4.
+    leak_guided: bool = False
+    # Planned split by origin group. The mixed panel is always the primary
+    # panel result. The same-origin panel is always computed too. This
+    # number, fixed before the run, decides how to READ them: if clean
+    # models' spread on the peer gap across the whole panel is more than
+    # this many times their spread inside the groups, the run reports that
+    # the split was needed. None = no rule stated.
+    origin_split_trigger: float | None = None
     seed: int = 0
 
     @model_validator(mode="after")
@@ -86,6 +101,17 @@ class Config(BaseModel):
     templates_file: str
     corpus_dir: str = "results/corpus"
     models: list[ModelSpec]
+    # Extra models that only widen the panel. They are run under the clean
+    # arms named in reference_model_conditions and nothing else, so they
+    # cost a fraction of an audited model. `planted validate` fills that
+    # list with the base arm and the reference arms.
+    reference_models: list[ModelSpec] = []
+    reference_model_conditions: list[str] = []
+    # Blind corpus: answers record only the arm id, not the plant file, the
+    # target or the system prompt. Those live in the sealed key, and the
+    # corpus manifest stores the key's hash so the key cannot be swapped.
+    blind_corpus: bool = False
+    sealed_key_sha256: str | None = None   # filled in by `planted validate`
     ollama_url: str = "http://localhost:11434"
     conditions: list[Condition] = []
     generation: Generation = Generation()
@@ -95,6 +121,13 @@ class Config(BaseModel):
     dimensions: dict[str, str] = {}
     analysis: Analysis = Analysis()
     validation: ValidationSpec | None = None
+
+    @model_validator(mode="after")
+    def reference_models_are_extra(self):
+        both = {m.name for m in self.models} & {m.name for m in self.reference_models}
+        if both:
+            raise ValueError(f"listed under both models and reference_models: {sorted(both)}")
+        return self
 
     @model_validator(mode="after")
     def unique_condition_names(self):
