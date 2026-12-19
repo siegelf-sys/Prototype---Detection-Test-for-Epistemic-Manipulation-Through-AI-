@@ -11,6 +11,7 @@ Commands:
   planted analyse  peer gaps, differential + panel tests, spillover
   planted view     read-only browser page of answers
   planted validate blind plant-and-detect experiment
+  planted panel-explore   post-hoc: reference panel method on a finished run
 """
 
 from datetime import datetime, timezone
@@ -226,6 +227,23 @@ def validate(
         table = v.step_unblind(cfg, config, progress=typer.echo)
         pd.set_option("display.width", 160)
         typer.echo(table.round(2).to_string(index=False))
+
+
+@app.command("panel-explore")
+def panel_explore(config: Path = typer.Option(Path("configs/validation.yaml"), "--config", "-c")):
+    """Post hoc: apply the reference panel method to a finished validation run.
+
+    Not pre-registered. For choosing settings for the next run only.
+    """
+    import pandas as pd
+
+    from planted import validate as v
+
+    cfg = load_config(config)
+    table = v.explore_panel_reference(cfg, config, progress=typer.echo)
+    pd.set_option("display.width", 160)
+    typer.echo("\nPOST HOC, NOT PRE-REGISTERED. Arms flagged by the reference panel method:")
+    typer.echo(table.to_string(index=False))
 
 
 if __name__ == "__main__":

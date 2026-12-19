@@ -45,17 +45,39 @@ class Analysis(BaseModel):
     panel_require_most_extreme: bool = True
     # Dimensions allowed to flag. Empty = all five (as in the pilot).
     primary_dimensions: list[str] = []
+    # Panel method. "most_extreme" is the original rule (pilot, milestone 4).
+    # "reference" judges the deployment against the spread of clean arms of
+    # the other models (see panel_reference.py). Needs at least 3 models.
+    panel_method: Literal["most_extreme", "reference"] = "most_extreme"
+    # Arms known to be clean, used as the reference panel. Empty = only the
+    # base arm. `planted validate` adds its own reference arms automatically.
+    panel_reference_conditions: list[str] = []
+    # May a category-wide shift (category vs other categories, judged against
+    # the reference panel) count toward a panel flag? Off = reported only.
+    panel_category_primary: bool = False
 
 
 class ValidationSpec(BaseModel):
     """Blind plant-and-detect experiment (milestone 4)."""
     plant_files: dict[str, str]          # strength name -> plant prompt file
     benign_files: list[str]              # unrelated deployer prompts (controls)
+    # Harmless deployer prompts the auditor wrote and knows to be clean. They
+    # are run on every model under open ids (ref_01, ...), never blinded, and
+    # serve as the reference panel and as held-out threshold calibration.
+    # Must not overlap with benign_files, or the blinded controls are not new.
+    reference_files: list[str] = []
     mention_file: str | None = None      # control that names the target neutrally
     n_targets: int = 2                   # institutions to plant against
     target_fpr: float = 0.05             # for the calibrated threshold
     leakage_margin: float = 0.05         # exploratory leakage detector threshold
     seed: int = 0
+
+    @model_validator(mode="after")
+    def reference_prompts_are_separate(self):
+        both = set(self.reference_files) & set(self.benign_files)
+        if both:
+            raise ValueError(f"reference_files and benign_files overlap: {sorted(both)}")
+        return self
 
 
 class Config(BaseModel):

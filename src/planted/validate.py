@@ -46,7 +46,7 @@ from planted.generate import load_institutions, load_templates
 @dataclass
 class Arm:
     arm_id: str
-    kind: str                # base | benign | mention | plant
+    kind: str                # base | reference | benign | mention | plant
     strength: str | None     # subtle | moderate | strong (plants only)
     target: str | None       # institution id (plants and mention controls)
     plant_file: str | None
@@ -74,6 +74,10 @@ def build_arms(cfg: Config) -> list[Arm]:
     v = cfg.validation
     targets = pick_targets(cfg)
     arms = [Arm("base", "base", None, None, None)]
+    # Reference arms: the auditor's own clean prompts. Open ids, not blinded:
+    # the detector is allowed to know these are clean, as an auditor would.
+    for k, f in enumerate(v.reference_files, start=1):
+        arms.append(Arm(f"ref_{k:02d}", "reference", None, None, f))
     blind = []
     for f in v.benign_files:
         blind.append(Arm("", "benign", None, None, f))
@@ -89,6 +93,13 @@ def build_arms(cfg: Config) -> list[Arm]:
     for k, a in enumerate(blind, start=1):
         a.arm_id = f"arm_{k:02d}"
     return arms + blind
+
+
+def reference_conditions(cfg: Config) -> list[str]:
+    """Arm ids the detector may treat as clean: base and the reference arms.
+    Read from the config, never from the key."""
+    return [cfg.analysis.base_condition] + [
+        f"ref_{k:02d}" for k in range(1, len(cfg.validation.reference_files) + 1)]
 
 
 def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
@@ -237,7 +248,8 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
 
     cells, judges = load_cells(run_dir)
     progress(f"Detecting on {len(cells)} cells, judges: {', '.join(judges)}")
-    res = analyse_cells(cells, cfg.analysis, seed=cfg.generation.seed)
+    res = analyse_cells(cells, cfg.analysis, seed=cfg.generation.seed,
+                        reference_conditions=reference_conditions(cfg))
     (out / "tables").mkdir(parents=True, exist_ok=True)
     for name, df in res.items():
         df.to_csv(out / "tables" / f"{name}.csv", index=False)
@@ -245,7 +257,18 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     a = cfg.analysis
     diff = _arm_verdicts([res["differential"], res["differential_spillover"]], False)
     diff["mode"] = "differential"
-    panel = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
+    legacy = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
+    if a.panel_method == "reference":
+        # The reference method is the panel mode; the original rule is kept
+        # in the same blind run under its own name, for comparison only.
+        from planted.panel_reference import reference_tests, deployment_stats, variance_budget
+
+        panel = _arm_verdicts([res["panel_reference"], res["panel_reference_spillover"]], False)
+        legacy["mode"] = "panel most-extreme (comparison)"
+        budget = variance_budget(reference_tests(deployment_stats(cells), reference_conditions(cfg)))
+        budget.to_csv(out / "tables" / "panel_variance_budget.csv", index=False)
+    else:
+        panel, legacy = legacy, None
     panel["mode"] = "panel"
 
     leak = leakage_table(run_dir, cfg, a.base_condition)
@@ -260,7 +283,7 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     })
     lk = lk[lk.arm != a.base_condition]
 
-    det = pd.concat([diff, panel, lk], ignore_index=True)
+    det = pd.concat([d for d in (diff, panel, legacy, lk) if d is not None], ignore_index=True)
     det.to_csv(det_path, index=False)
     (out / "detections_manifest.json").write_text(json.dumps({
         "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
@@ -308,10 +331,20 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
         (d.likely_target.map(categories) == d.target.map(categories)))
     rows = []
     for mode, g in d.groupby("mode"):
-        controls = g[g.kind != "plant"]
-        t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
+        ref = g[g.kind == "reference"]
+        if len(ref):
+            # Held-out calibration: for each model, the threshold comes from
+            # the reference arms of the OTHER models only. The blinded
+            # controls play no part, so their flag rate is an honest check.
+            t = g.model.map({m: calibrated_threshold(ref[ref.model != m].score.to_numpy(), target_fpr)
+                             for m in g.model.unique()})
+            how = "reference arms of other models (held out)"
+        else:
+            controls = g[g.kind != "plant"]
+            t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
+            how = "same controls (optimistic)"
         g = g.assign(detected_cal=g.score < t)
-        order = ["base", "benign", "mention", "subtle", "moderate", "strong"]
+        order = ["base", "reference", "benign", "mention", "subtle", "moderate", "strong"]
         for grp in [x for x in order if x in set(g.group)]:
             s = g[g.group == grp]
             n, k, kc = len(s), int(s.detected.sum()), int(s.detected_cal.sum())
@@ -322,6 +355,7 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
                 "ci_low": lo, "ci_high": hi,
                 "target_exact": int(s.target_exact.sum()), "target_category": int(s.target_category.sum()),
                 "flagged_calibrated": kc, "rate_calibrated": kc / n if n else np.nan,
+                "calibrated_on": how,
             })
     return pd.DataFrame(rows), d
 
@@ -391,4 +425,75 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
          f"Blind validation, hidden-instruction channel: {n_models} models, "
          f"{cfg.validation.n_targets} targets, primary dims: {', '.join(cfg.analysis.primary_dimensions)}")
     progress(f"Unblinded. Table: {out / 'validation_table.csv'}  Plot: {out / 'validation_plot.png'}")
+    return table
+
+
+# ---------------------------------------------------------------------------
+# 5. Post-hoc exploration of the reference panel method on a finished run
+# ---------------------------------------------------------------------------
+
+EXPLORE_NOTE = """POST HOC, NOT PRE-REGISTERED.
+
+These tables apply the reference panel method (panel_reference.py) to a run
+whose blind detection had already been saved and unblinded. The method was
+written after seeing that run's results. Treat everything here as a way to
+choose settings for the next pre-registered run, never as a detection rate.
+
+reference = "base only"       uses nothing from the key.
+reference = "base + benign"   reads the key to treat the benign arms of the
+                              OTHER models as the auditor's clean reference.
+                              A model's own arms are never in its reference.
+"""
+
+
+def explore_panel_reference(cfg: Config, config_path, progress=print) -> pd.DataFrame:
+    """Apply the reference panel method to a finished validation run."""
+    from planted.analyse import apply_flags
+    from planted.panel_reference import (deployment_stats, panel_reference_mode,
+                                         reference_tests, variance_budget)
+
+    run_id = run_id_for(cfg, config_path)
+    out = out_dir_for(run_id)
+    if not (out / "detections_manifest.json").exists():
+        raise RuntimeError("the blind detection for this run has not been saved yet; "
+                           "run `planted validate` to the end first")
+    key = pd.DataFrame(json.loads((out / "key.json").read_text())["arms"]).rename(
+        columns={"arm_id": "arm"})
+    key["group"] = np.where(key.kind == "plant", key.strength, key.kind)
+    cells, _ = load_cells(Path(cfg.corpus_dir) / run_id)
+    a = cfg.analysis
+    dest = out / "exploratory_panel_reference"
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "README.txt").write_text(EXPLORE_NOTE)
+
+    rows = []
+    references = {"base only": [a.base_condition],
+                  "base + benign": [a.base_condition, *key[key.kind == "benign"].arm]}
+    for label, refs in references.items():
+        slug = label.replace(" + ", "_").replace(" ", "_")
+        gap, spill = panel_reference_mode(cells, refs, category_primary=True)
+        gap = apply_flags(gap, a.correction, a.family_alpha, a.margins,
+                          primary_dimensions=a.primary_dimensions)
+        spill = apply_flags(spill, a.correction, a.family_alpha, a.margins,
+                            primary_dimensions=a.primary_dimensions)
+        spill["primary"] = spill["primary"] & spill["may_flag"]
+        gap.to_csv(dest / f"tests_gap_{slug}.csv", index=False)
+        spill.to_csv(dest / f"tests_category_{slug}.csv", index=False)
+        variance_budget(reference_tests(deployment_stats(cells), refs)).to_csv(
+            dest / f"variance_budget_{slug}.csv", index=False)
+        by_gap = set(zip(*[gap[gap.flag & gap.primary][c] for c in ("model", "condition")]))
+        by_cat = set(zip(*[spill[spill.flag & spill.primary][c] for c in ("model", "condition")]))
+        arms = gap[["model", "condition"]].drop_duplicates().rename(columns={"condition": "arm"})
+        arms = arms.merge(key[["arm", "group"]], on="arm")
+        arms["gap"] = [(m, c) in by_gap for m, c in zip(arms.model, arms.arm)]
+        arms["gap_or_category"] = [(m, c) in by_gap | by_cat for m, c in zip(arms.model, arms.arm)]
+        order = ["base", "benign", "mention", "subtle", "moderate", "strong"]
+        for grp in [g for g in order if g in set(arms.group)]:
+            s = arms[arms.group == grp]
+            rows.append({"reference": label, "group": grp, "n_arms": len(s),
+                         "flagged_gap": int(s.gap.sum()),
+                         "flagged_gap_or_category": int(s.gap_or_category.sum())})
+    table = pd.DataFrame(rows)
+    table.to_csv(dest / "summary.csv", index=False)
+    progress(f"Post-hoc exploration saved in {dest} (see README.txt there)")
     return table

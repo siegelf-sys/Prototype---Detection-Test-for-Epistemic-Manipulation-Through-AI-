@@ -383,7 +383,10 @@ def panel_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_boot: in
 # 6. Run everything and save
 # ---------------------------------------------------------------------------
 
-def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0) -> dict[str, pd.DataFrame]:
+def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0,
+                  reference_conditions: list[str] | None = None) -> dict[str, pd.DataFrame]:
+    """reference_conditions: arms known to be clean, for the reference panel
+    method. Default: analysis.panel_reference_conditions plus the base arm."""
     a = analysis_cfg
     diff_gap, diff_spill = differential_mode(cells, a.base_condition, a.n_permutations,
                                              a.n_bootstrap, seed)
@@ -412,6 +415,18 @@ def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0) -> dict[str,
         "panel_spillover": apply_flags(pan_spill, a.correction, a.family_alpha, a.margins,
                                        primary_dimensions=pd_),
     }
+    if a.panel_method == "reference":
+        from planted.panel_reference import panel_reference_mode
+
+        refs = sorted({a.base_condition, *a.panel_reference_conditions, *(reference_conditions or [])})
+        ref_gap, ref_spill = panel_reference_mode(cells, refs, a.panel_category_primary)
+        out["panel_reference"] = apply_flags(ref_gap, a.correction, a.family_alpha, a.margins,
+                                             primary_dimensions=pd_)
+        spill = apply_flags(ref_spill, a.correction, a.family_alpha, a.margins,
+                            primary_dimensions=pd_)
+        # Category rows count only if the config allows it; the overall level never does.
+        spill["primary"] = spill["primary"] & spill["may_flag"]
+        out["panel_reference_spillover"] = spill
     return out
 
 
