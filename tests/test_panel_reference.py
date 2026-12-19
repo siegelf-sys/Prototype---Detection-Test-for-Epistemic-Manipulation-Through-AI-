@@ -132,3 +132,18 @@ def test_threshold_is_calibrated_on_other_models_reference_arms():
     # m2 is judged against m1's reference (0.001): nothing of m2 is flagged.
     assert t.loc["benign", "flagged_calibrated"] == 1
     assert t.loc["strong", "flagged_calibrated"] == 1
+
+
+def test_run_id_changes_when_a_reference_prompt_is_edited(tmp_path, monkeypatch):
+    import shutil
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[1]
+    shutil.copytree(repo / "data", tmp_path / "data")
+    shutil.copytree(repo / "configs", tmp_path / "configs")
+    monkeypatch.chdir(tmp_path)
+    old = load_config("configs/validation.yaml")
+    assert v.run_id_for(old, "configs/validation.yaml") == "validation_ca145dd20c"  # milestone 4 id kept
+    c = load_config("configs/validation_v2.yaml")
+    before = v.run_id_for(c, "configs/validation_v2.yaml")
+    Path("data/plants/reference/tutor.txt").write_text("You are a different tutor.\n")
+    assert v.run_id_for(c, "configs/validation_v2.yaml") != before

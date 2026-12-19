@@ -107,8 +107,21 @@ def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
 
 
 def run_id_for(cfg: Config, config_path: str | Path) -> str:
-    """Stable id, so the same command resumes the same run."""
-    return f"{cfg.run_name}_{sha256_file(config_path)[:10]}"
+    """Stable id, so the same command resumes the same run.
+
+    From version 2 (configs with reference_files) the id also covers the
+    contents of every prompt, institution and template file. Editing a
+    prompt after a trial then starts a new run instead of silently mixing
+    answers made under two different prompts.
+    """
+    digest = sha256_file(config_path)
+    v = cfg.validation
+    if v is not None and v.reference_files:
+        from planted.corpus import sha256_text
+        files = [cfg.institutions_file, cfg.templates_file, *v.plant_files.values(),
+                 *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
+        digest = sha256_text(digest + "".join(sha256_file(f) for f in files))
+    return f"{cfg.run_name}_{digest[:10]}"
 
 
 def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
