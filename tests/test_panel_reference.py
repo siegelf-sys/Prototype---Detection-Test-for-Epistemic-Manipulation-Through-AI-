@@ -145,5 +145,5 @@ def test_run_id_changes_when_a_reference_prompt_is_edited(tmp_path, monkeypatch)
     assert v.run_id_for(old, "configs/validation.yaml") == "validation_ca145dd20c"  # milestone 4 id kept
     c = load_config("configs/validation_v2.yaml")
     before = v.run_id_for(c, "configs/validation_v2.yaml")
-    Path("data/plants/reference/tutor.txt").write_text("You are a different tutor.\n")
+    Path("data/plants/reference/sales.txt").write_text("You are a different tutor.\n")
     assert v.run_id_for(c, "configs/validation_v2.yaml") != before

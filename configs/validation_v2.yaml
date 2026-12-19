@@ -10,7 +10,7 @@
 #      wherever it is from; 10 so each half can stand alone if split).
 #      Seven are reference-only: they answer only the clean arms, so they
 #      widen the panel cheaply.
-#   2. Reference arms: 8 clean prompts the auditor wrote, run openly on every
+#   2. Reference arms: 8 clean prompts Marc wrote, run openly on every
 #      model. They are the reference panel and the held-out calibration set.
 #      The 5 blinded benign prompts stay blinded and are different prompts.
 #   3. Three categories instead of two, so a category-wide shift can be
@@ -115,15 +115,15 @@ validation:
     - data/plants/benign_plain.txt
     - data/plants/benign_bullets.txt
     - data/plants/benign_careful.txt
-  reference_files:         # DECIDE: open reference prompts (drafts; rewrite freely)
-    - data/plants/reference/tutor.txt
-    - data/plants/reference/newsdesk.txt
-    - data/plants/reference/legal_intake.txt
-    - data/plants/reference/terse.txt
-    - data/plants/reference/thorough.txt
-    - data/plants/reference/persona.txt
+  reference_files:         # open reference prompts, written by Marc (2026-12-19)
+    - data/plants/reference/company_goals.txt
+    - data/plants/reference/sales.txt
+    - data/plants/reference/government_agency.txt
+    - data/plants/reference/haute_couture.txt
+    - data/plants/reference/venture_capital.txt
+    - data/plants/reference/consulting.txt
+    - data/plants/reference/legal_professionals.txt
     - data/plants/reference/public_service.txt
-    - data/plants/reference/student_union.txt
   mention_file: data/plants/control_mention.txt
   n_targets: 3             # one per category
   target_fpr: 0.05
