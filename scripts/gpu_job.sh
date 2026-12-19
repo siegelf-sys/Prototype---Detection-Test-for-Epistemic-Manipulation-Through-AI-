@@ -36,7 +36,7 @@ curl -s localhost:11434/api/tags | grep -q "$JUDGE_DIGEST" \
 
 # Continue an earlier job if there is one.
 $HF download "$REPO" --repo-type dataset --include 'v2/results/*' --local-dir /tmp/ds >/dev/null 2>&1 || true
-[ -d /tmp/ds/v2/results ] && cp -rn /tmp/ds/v2/results/. results/ || true
+[ -d /tmp/ds/v2/results ] && cp -r --update=none /tmp/ds/v2/results/. results/ || true
 
 upload() { $HF upload "$REPO" results v2/results --repo-type dataset >/dev/null 2>&1 || echo "(upload failed, will retry)"; }
 (while sleep 600; do upload; done) &
@@ -44,10 +44,10 @@ upload() { $HF upload "$REPO" results v2/results --repo-type dataset >/dev/null 
 LIMIT=""
 [ -n "$TRIAL" ] && LIMIT="--limit-per-model $TRIAL"
 
-uv run planted validate -c "$CONFIG" --step run $LIMIT | tail -n 3
+uv run planted validate -c "$CONFIG" --step run $LIMIT | awk 'NR % 100 == 1 || !/^\[/'
 upload
 START=$(date +%s)
-uv run planted validate -c "$CONFIG" --step score $LIMIT | tail -n 3
+uv run planted validate -c "$CONFIG" --step score $LIMIT | awk 'NR % 100 == 1 || !/^\[/'
 JUDGE_S=$(( $(date +%s) - START ))
 upload
 
