@@ -160,7 +160,7 @@ draft until the run starts; lines marked DECIDE are open design choices.
 | Two categories, one answer per prompt | Three categories, two answers per prompt |
 | Leakage fired on every "mention" control | Leak-guided test: a mention names a suspect, the peer gap must confirm it |
 | Answers recorded plant file, target and system prompt | `blind_corpus`: answers hold the arm id only; the manifest holds the sealed key's hash |
-| Unknown whether mixing origins hurts | Spread within and across origin groups is reported before unblinding; a same-origin panel runs beside the mixed one, with a split rule fixed in advance |
+| Unknown whether mixing origins hurts | Spread within and across origin groups is reported before unblinding; a same-origin panel runs beside the mixed one. Models and judge carry an origin label so results can be split afterwards; any such split is exploratory |
 
 Size: 67,680 answers, each judged once. That is about ten times milestone 4
 and is not a job for a laptop; it needs a rented GPU for generation as well

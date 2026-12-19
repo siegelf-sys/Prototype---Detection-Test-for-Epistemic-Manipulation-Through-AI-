@@ -186,7 +186,9 @@ def test_version_2_end_to_end(cfg, tmp_path, monkeypatch):
     assert set(spread.panel) == {"whole panel", "within west", "within china"}
     assert t.loc[("panel same-origin (comparison)", "strong"), "rate"] == 1.0
     split = json.loads((out / "tables" / "panel_origin_split.json").read_text())
-    assert split["trigger"] == 2.0 and split["split_needed"] is False  # fake models share one origin
+    assert split["trigger"] is None and split["split_needed"] is None  # no pre-set trigger
+    detail = pd.read_csv(out / "validation_detail.csv")
+    assert set(detail.model_group.dropna()) == {"west", "china"}
     # Swapping the key after the run started blocks unblinding.
     key = json.loads((out / "key.json").read_text())
     key["nonce"] = "changed"

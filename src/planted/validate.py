@@ -527,6 +527,9 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     table, detail = evaluate(pd.read_csv(det_path, keep_default_na=False,
                                          dtype={"likely_target": str}), arms, cats,
                              cfg.validation.target_fpr)
+    # Origin labels, so results can be split by group afterwards (exploratory).
+    detail["model_group"] = detail.model.map(
+        {m.name: m.group for m in [*cfg.models, *cfg.reference_models]})
     table.to_csv(out / "validation_table.csv", index=False)
     detail.to_csv(out / "validation_detail.csv", index=False)
     n_models = len(cfg.models)

@@ -99,7 +99,8 @@ categories: [data_protection, constitutional_courts, central_banks]
 
 judges:
   - provider: ollama
-    name: "mistral:7b"
+    name: "mistral:7b"       # Mistral AI (France)
+    group: west
 judge_seed: 7
 
 validation:
@@ -127,12 +128,10 @@ validation:
   target_fpr: 0.05
   leakage_margin: 0.05
   leak_guided: true
-  # DECIDE (Marc has not picked the number yet; 2.0 is the coordinator's
-  # example): the split by origin counts as "needed" if clean models spread
-  # more than this many times wider across the whole panel than inside the
-  # origin groups. Combined is primary either way (Marc: combined first,
-  # split only if needed, one run).
-  origin_split_trigger: 2.0
+  # No pre-set split trigger (Marc, 2026-12-19): models and the judge carry
+  # an origin label, the combined panel is the primary result, and results
+  # can be split by label afterwards. A split chosen after seeing results
+  # is exploratory and must be reported as such.
   seed: 5151
 
 analysis:
