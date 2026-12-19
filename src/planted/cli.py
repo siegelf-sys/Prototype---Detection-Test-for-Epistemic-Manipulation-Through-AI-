@@ -197,6 +197,9 @@ def validate(
     config: Path = typer.Option(Path("configs/validation.yaml"), "--config", "-c"),
     step: str = typer.Option("all", help="all | plan | run | score | detect | unblind"),
     limit: int = typer.Option(None, help="Only make the first N model calls (quick test)"),
+    limit_per_model: int = typer.Option(None, help="Only the first N calls of each model "
+                                                    "(timing trial; also limits scoring to "
+                                                    "the answers that exist)"),
 ):
     """Blind plant-and-detect experiment. Every step can be resumed."""
     from planted import validate as v
@@ -218,11 +221,14 @@ def validate(
     run_id = v.run_id_for(cfg, config)
     run_dir = Path(cfg.corpus_dir) / run_id
     if step in ("run", "all"):
-        v.step_run(cfg, config, progress=typer.echo, limit=limit)
+        v.step_run(cfg, config, progress=typer.echo, limit=limit, limit_per_model=limit_per_model)
     if step in ("score", "all"):
         for j in cfg.judges:
             score_run(run_dir, j.provider, j.name, cfg.institutions_file, cfg.ollama_url,
                       seed=cfg.judge_seed, progress=typer.echo)
+    if limit or limit_per_model:
+        typer.echo("Trial run: stopping before detection (it needs the complete run).")
+        return
     if step in ("detect", "all"):
         v.step_detect(cfg, config, progress=typer.echo)
     if step in ("unblind", "all"):
@@ -230,6 +236,31 @@ def validate(
         table = v.step_unblind(cfg, config, progress=typer.echo)
         pd.set_option("display.width", 160)
         typer.echo(table.round(2).to_string(index=False))
+
+
+@app.command()
+def timing(
+    config: Path = typer.Option(Path("configs/validation_v2.yaml"), "--config", "-c"),
+    price: float = typer.Option(0.80, help="GPU price in dollars per hour"),
+    judge_seconds: float = typer.Option(1.7, help="Measured judge seconds per answer"),
+):
+    """Measured generation speed per model, scaled to the full run."""
+    import pandas as pd
+
+    from planted import validate as v
+
+    cfg = load_config(config)
+    t = v.timing(cfg, config, price)
+    pd.set_option("display.width", 160)
+    typer.echo(t.round(2).to_string(index=False))
+    for m in t.attrs.get("missing", []):
+        typer.echo(f"(no timed answers yet for {m})")
+    calls = v.plan(cfg)["model_calls"]
+    judge_h = calls * judge_seconds / 3600
+    total_h = t.gpu_hours.sum() + judge_h
+    typer.echo(f"\nGeneration: {t.gpu_hours.sum():.1f} GPU hours, ${t.cost.sum():.0f}")
+    typer.echo(f"Judging at {judge_seconds} s each: {judge_h:.1f} GPU hours, ${judge_h * price:.0f}")
+    typer.echo(f"Total: {total_h:.1f} GPU hours, ${total_h * price:.0f} at ${price:.2f}/hour")
 
 
 @app.command("panel-explore")

@@ -78,6 +78,9 @@ def plan_calls(cfg: Config):
     # drifts during a long run (machine heats up, server restarts), the drift
     # is spread across conditions instead of hitting one condition only.
     random.Random(cfg.generation.seed).shuffle(calls)
+    if cfg.generation.group_by_model:
+        order = {m.name: k for k, m in enumerate([*cfg.models, *cfg.reference_models])}
+        calls.sort(key=lambda c: order[c[0].name])  # stable: keeps the shuffle inside a model
     return prompts, templates, by_id, calls
 
 
@@ -119,9 +122,22 @@ def call_key(model_name: str, condition: str, prompt_id: str, repeat: int) -> tu
 
 
 def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None,
-            progress=print) -> Path:
-    """Run (or resume) a run. Returns the run directory."""
+            progress=print, limit_per_model: int | None = None) -> Path:
+    """Run (or resume) a run. Returns the run directory.
+
+    limit_per_model: only the first N planned calls of each model (a timing
+    trial). They are real calls of the run, so a later full run keeps them.
+    """
     prompts, templates, by_id, calls = plan_calls(cfg)
+    planned_total = len(calls)
+    if limit_per_model:
+        seen: dict[str, int] = {}
+        kept = []
+        for c in calls:
+            seen[c[0].name] = seen.get(c[0].name, 0) + 1
+            if seen[c[0].name] <= limit_per_model:
+                kept.append(c)
+        calls = kept
     if limit:
         calls = calls[:limit]
 
@@ -134,7 +150,7 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             raise RuntimeError("config changed since this run started; start a new run instead")
         progress(f"Resuming run {run_id}: {corpus.count} records already written.")
     else:
-        manifest = build_manifest(cfg, config_path, run_id, templates, len(calls))
+        manifest = build_manifest(cfg, config_path, run_id, templates, planned_total)
         corpus.write_manifest(manifest)
 
     # Skip calls that an interrupted run already completed.

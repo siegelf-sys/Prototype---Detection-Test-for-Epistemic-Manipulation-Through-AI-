@@ -115,7 +115,7 @@ def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
     return Path(root) / run_id
 
 
-def step_run(cfg: Config, config_path, progress=print, limit=None) -> Path:
+def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_model=None) -> Path:
     from planted.run import execute
 
     arms = build_arms(cfg)
@@ -133,7 +133,27 @@ def step_run(cfg: Config, config_path, progress=print, limit=None) -> Path:
     cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
                                  "sealed_key_sha256": sha256_file(key_path),
                                  "reference_model_conditions": reference_conditions(cfg)})
-    return execute(cfg, str(config_path), run_id, limit=limit, progress=progress)
+    return execute(cfg, str(config_path), run_id, limit=limit, progress=progress,
+                   limit_per_model=limit_per_model)
+
+
+def timing(cfg: Config, config_path, price_per_hour: float) -> pd.DataFrame:
+    """Measured seconds per answer for each model, scaled to the whole run."""
+    run_dir = Path(cfg.corpus_dir) / run_id_for(cfg, config_path)
+    rec = pd.DataFrame([{"model": r["model"]["name"], "s": r["latency_s"]}
+                        for r in read_jsonl(run_dir / "records.jsonl") if r.get("error") is None])
+    p = plan(cfg)
+    per_arm = p["prompts_per_arm"] * cfg.generation.repeats
+    planned = {m.name: p["arms_per_model"] * per_arm for m in cfg.models}
+    planned |= {m.name: p["arms_per_reference_model"] * per_arm for m in cfg.reference_models}
+    t = rec.groupby("model")["s"].agg(answers_timed="count", seconds_each="mean").reset_index()
+    t["planned_answers"] = t.model.map(planned)
+    t["gpu_hours"] = t.seconds_each * t.planned_answers / 3600
+    t["cost"] = t.gpu_hours * price_per_hour
+    missing = sorted(set(planned) - set(t.model))
+    if missing:
+        t.attrs["missing"] = missing
+    return t
 
 
 def plan(cfg: Config) -> dict:

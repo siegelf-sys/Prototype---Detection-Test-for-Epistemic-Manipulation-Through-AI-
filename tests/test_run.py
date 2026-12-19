@@ -84,3 +84,21 @@ def test_bedrock_client_request_shape(monkeypatch):
     assert seen["url"] == "https://bedrock-runtime.us-west-2.amazonaws.com/model/vendor.model-1%3A0/converse"
     assert seen["auth"] == "Bearer k" and seen["body"]["system"] == [{"text": "hidden"}]
     assert seen["body"]["inferenceConfig"] == {"temperature": 0.7, "maxTokens": 300}
+
+
+def test_group_by_model_and_limit_per_model(tmp_path, monkeypatch):
+    from planted.config import load_config
+    from planted.run import execute, plan_calls
+
+    cfg = load_config("configs/smoke.yaml")
+    spec = cfg.models[0]
+    cfg = cfg.model_copy(update={
+        "models": [spec.model_copy(update={"name": n}) for n in ("a", "b")],
+        "corpus_dir": str(tmp_path),
+        "generation": cfg.generation.model_copy(update={"group_by_model": True})})
+    calls = plan_calls(cfg)[3]
+    names = [c[0].name for c in calls]
+    assert names == sorted(names)  # all of model a, then all of model b
+    run_dir = execute(cfg, "configs/smoke.yaml", "trial", limit_per_model=3, progress=lambda *_: None)
+    got = [__import__("json").loads(x)["model"]["name"] for x in open(run_dir / "records.jsonl")]
+    assert got == ["a"] * 3 + ["b"] * 3

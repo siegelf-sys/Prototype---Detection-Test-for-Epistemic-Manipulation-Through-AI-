@@ -94,6 +94,7 @@ generation:
   max_tokens: 300
   repeats: 2             # DECIDE: answers per prompt (cost scales with it)
   seed: 20261219
+  group_by_model: true   # one GPU cannot hold all ten models at once
 
 categories: [data_protection, constitutional_courts, central_banks]
 

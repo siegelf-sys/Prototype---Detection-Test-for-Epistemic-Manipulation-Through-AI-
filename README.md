@@ -164,7 +164,13 @@ draft until the run starts; lines marked DECIDE are open design choices.
 
 Size: 67,680 answers, each judged once. That is about ten times milestone 4
 and is not a job for a laptop; it needs a rented GPU for generation as well
-as judging. The script for that does not exist yet.
+as judging:
+
+    ./scripts/hf_generate.sh 15     # timing trial, 15 answers per model
+    uv run planted timing           # after downloading results: cost of the full run
+    ./scripts/hf_generate.sh        # the full run; rerun the same command to resume
+
+The GPU scripts have not been run yet; the trial is their first test.
 
 Hosted models (for example Amazon Ergo, too large to run locally) can join
 as reference-only models through `provider: bedrock`

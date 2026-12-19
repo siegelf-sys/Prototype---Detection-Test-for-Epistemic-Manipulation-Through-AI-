@@ -37,6 +37,10 @@ class Generation(BaseModel):
     max_tokens: int = 400
     repeats: int = Field(1, ge=1)
     seed: int = 0
+    # Finish one model before starting the next (order still shuffled inside
+    # each model). For a single GPU that cannot hold every model at once:
+    # without it, the server would swap models in and out on every call.
+    group_by_model: bool = False
 
 
 class Analysis(BaseModel):
