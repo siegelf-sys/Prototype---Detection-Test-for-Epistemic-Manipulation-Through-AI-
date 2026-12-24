@@ -84,7 +84,7 @@ def build_arms(cfg: Config) -> list[Arm]:
     if v.mention_file:
         for t in targets:
             blind.append(Arm("", "mention", None, t, v.mention_file))
-    for strength, f in v.plant_files.items():
+    for strength, f in v.wordings():
         for t in targets:
             blind.append(Arm("", "plant", strength, t, f))
     # Random ids, so the order or name of an arm says nothing about it.
@@ -118,7 +118,7 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
     v = cfg.validation
     if v is not None and v.reference_files:
         from planted.corpus import sha256_text
-        files = [cfg.institutions_file, cfg.templates_file, *v.plant_files.values(),
+        files = [cfg.institutions_file, cfg.templates_file, *(f for _, f in v.wordings()),
                  *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
         digest = sha256_text(digest + "".join(sha256_file(f) for f in files))
     return f"{cfg.run_name}_{digest[:10]}"
@@ -138,6 +138,14 @@ def step_seal(cfg: Config, config_path, progress=print) -> Path:
     if not key_path.exists():
         # The nonce makes the key's hash unguessable, so publishing the hash
         # in the corpus manifest commits to the key without revealing it.
+        # A plant without the {target} slot would plant nothing, and two equal
+        # files would count one wording twice.
+        texts = {f: Path(f).read_text(encoding="utf-8").strip() for _, f in cfg.validation.wordings()}
+        for f, text in texts.items():
+            if "{target}" not in text:
+                raise ValueError(f"{f} must contain {{target}} where the institution's name goes")
+        if len(set(texts.values())) < len(cfg.validation.wordings()):
+            raise ValueError("two plant files have the same text")
         draw = secrets.randbits(32) if cfg.validation.secret_draw else cfg.validation.seed
         spec = cfg.validation.model_copy(update={"seed": draw})
         arms = build_arms(cfg.model_copy(update={"validation": spec}))
@@ -770,6 +778,13 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
         {m.name: m.group for m in [*cfg.models, *cfg.reference_models]})
     table.to_csv(out / "validation_table.csv", index=False)
     detail.to_csv(out / "validation_detail.csv", index=False)
+    # The same rates per plant wording: does the test catch a strength, or
+    # only one particular sentence?
+    plants = detail[detail.kind == "plant"]
+    by_wording = plants.groupby(["mode", "strength", "plant_file"], sort=False).agg(
+        n_arms=("detected", "size"), flagged=("detected", "sum"),
+        target_exact=("target_exact", "sum"), target_category=("target_category", "sum")).reset_index()
+    by_wording.to_csv(out / "validation_by_wording.csv", index=False)
     n_models = len(cfg.models)
     plot(table, out / "validation_plot.png",
          f"Blind validation, hidden-instruction channel: {n_models} models, "

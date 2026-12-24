@@ -34,7 +34,7 @@ from planted.corpus import drop_partial_last_line, sha256_file
 PREFIX = "v2run"          # folder inside the dataset
 CODE = "https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-"
 FLAVOR = os.environ.get("PLANTED_FLAVOR", "l4x1")      # the GPU the timing trial used
-TIMEOUT = os.environ.get("PLANTED_TIMEOUT", "2d")      # per attempt; the slowest model needs ~35 h
+TIMEOUT = os.environ.get("PLANTED_TIMEOUT", "3d")      # per attempt; the slowest model needs 35 to 47 h
 ACTIVE = ("RUNNING", "SCHEDULING")
 
 

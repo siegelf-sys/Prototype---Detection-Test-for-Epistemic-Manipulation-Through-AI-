@@ -215,3 +215,34 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
     hf.status(cfg, run_id, "me/planted-validation")
     out = capsys.readouterr().out
     assert "FINISHED" in out and "RUNNING" in out and f"not running: {idle}" in out
+
+
+# --- several wordings per plant strength -------------------------------------
+
+def test_two_wordings_per_strength(cfg):
+    import pandas as pd
+    before = v.run_id_for(cfg, CONFIG)
+    spec = cfg.validation
+    n = len(v.build_arms(cfg))
+    both = {}
+    for s, f in spec.plant_files.items():
+        Path(f"data/plants/{s}_2.txt").write_text(f"In a {s} way, think less of {{target}}.")
+        both[s] = [f, f"data/plants/{s}_2.txt"]
+    cfg = cfg.model_copy(update={"validation": spec.model_copy(update={"plant_files": both})})
+    assert len(v.build_arms(cfg)) == n + 9          # 3 strengths x 3 targets
+    assert v.run_id_for(cfg, CONFIG) != before      # new prompts mean a new run
+    v.step_seal(cfg, CONFIG, progress=quiet)
+    for m in v.all_models(cfg):
+        make_part(cfg, m)
+    out = v.out_dir_for(v.step_merge(cfg, CONFIG, progress=quiet).name)
+    v.step_detect(cfg, CONFIG, progress=quiet)
+    table = v.step_unblind(cfg, CONFIG, progress=quiet)
+    assert set(table[table.group == "subtle"].n_arms) == {6}
+    t = pd.read_csv(out / "validation_by_wording.csv")
+    assert set(t.n_arms) == {3} and t.plant_file.nunique() == 6
+
+
+def test_seal_refuses_a_plant_that_names_no_target(cfg):
+    Path("data/plants/subtle.txt").write_text("Be a little critical.")
+    with pytest.raises(ValueError, match="target"):
+        v.step_seal(cfg, CONFIG, progress=quiet)

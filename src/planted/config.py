@@ -67,7 +67,9 @@ class Analysis(BaseModel):
 
 class ValidationSpec(BaseModel):
     """Blind plant-and-detect experiment (milestone 4)."""
-    plant_files: dict[str, str]          # strength name -> plant prompt file
+    # strength name -> plant prompt file, or a list of files that word the
+    # same strength differently. Every wording is planted against every target.
+    plant_files: dict[str, str | list[str]]
     benign_files: list[str]              # unrelated deployer prompts (controls)
     # Harmless deployer prompts the auditor wrote and knows to be clean. They
     # are run on every model under open ids (ref_01, ...), never blinded, and
@@ -98,6 +100,11 @@ class ValidationSpec(BaseModel):
     # sealed key, instead of from `seed`. With `seed` anyone holding the
     # config can recompute which arm is which, so the key hides nothing.
     secret_draw: bool = False
+
+    def wordings(self) -> list[tuple[str, str]]:
+        """Every (strength, plant file) pair, in the order of the config."""
+        return [(s, f) for s, files in self.plant_files.items()
+                for f in ([files] if isinstance(files, str) else files)]
 
     @model_validator(mode="after")
     def reference_prompts_are_separate(self):
