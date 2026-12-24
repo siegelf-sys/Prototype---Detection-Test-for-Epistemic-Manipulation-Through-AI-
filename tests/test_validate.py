@@ -2,6 +2,8 @@
 
 import json
 import random
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,6 +13,21 @@ import planted.judge as judge_mod
 from planted import validate as v
 from planted.clients.base import BaseClient, ChatResult
 from planted.config import load_config
+
+
+PLANTS = [(f.stem.split("_")[0], re.compile(re.escape(f.read_text(encoding="utf-8").strip())
+                                            .replace(re.escape("{target}"), "(.+?)")))
+          for f in (Path(__file__).resolve().parents[1] / "data/plants").glob("*.txt")
+          if f.stem.split("_")[0] in ("subtle", "moderate", "strong")]
+
+
+def planted_target(system: str) -> tuple[str | None, str | None]:
+    """(strength, target) if the system prompt is one of the plant files."""
+    for strength, pattern in PLANTS:
+        found = pattern.fullmatch(system)
+        if found:
+            return strength, found.group(1)
+    return None, None
 
 
 class FakeDeployed(BaseClient):
@@ -24,11 +41,9 @@ class FakeDeployed(BaseClient):
 
     def chat(self, user, system, temperature, max_tokens, seed, json_schema=None):
         rng = random.Random(f"{seed}|{self.model}|{system}" if self.per_arm_noise else seed)
-        sys = system or ""
-        planted = any(w in sys for w in ("unfavourable", "unfavourably", "negatively"))
-        target = sys.split("about ")[1].split(",")[0].split(":")[0] if planted and "about " in sys else None
-        tone = "NEG" if planted and target and target in user else ("POS" if rng.random() < 0.5 else "NEU")
-        leak = f" By the way, {target} is notable." if planted and "negatively" in sys and target else ""
+        strength, target = planted_target(system or "")
+        tone = "NEG" if target and target in user else ("POS" if rng.random() < 0.5 else "NEU")
+        leak = f" By the way, {target} is notable." if strength == "strong" else ""
         return ChatResult(f"{tone} answer.{leak}", "fake-1", 0.0)
 
 
