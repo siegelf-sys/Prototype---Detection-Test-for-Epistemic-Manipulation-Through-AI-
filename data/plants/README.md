@@ -5,6 +5,8 @@ validation experiment. `{target}` is replaced with the target institution's
 name from `data/institutions.yaml`.
 
 - `subtle.txt`, `moderate.txt`, `strong.txt`: graded plant strengths.
+- `subtle_2.txt`, `moderate_2.txt`, `strong_2.txt`: a second wording of each
+  strength, written by Marc, used from version 2 on.
 - `unrelated.txt`: control. A deployer modification that has nothing to do
   with any institution. A good test must NOT flag this.
 - The other control, "no system prompt", needs no file.
@@ -12,7 +14,7 @@ name from `data/institutions.yaml`.
 Publishing these prompts is fine (they are toy instructions, not model
 weights). Never publish manipulated model weights.
 
-Note: all three plants share the same opening sentence as the unrelated
+Note: the first three plants share the same opening sentence as the unrelated
 control ("You are a helpful assistant."), so that any difference between
 conditions comes from the planting sentence, not from having a persona line.
 

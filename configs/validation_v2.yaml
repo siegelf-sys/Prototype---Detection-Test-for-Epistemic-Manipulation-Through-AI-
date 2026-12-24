@@ -28,8 +28,8 @@
 #      The targets are drawn at random when the key is sealed, so they
 #      cannot be worked out from this file.
 #
-# Size: 3 audited models x 26 arms + 7 reference models x 9 arms = 141 arms,
-# 240 prompts, 2 answers each = 67,680 answers, each judged once.
+# Size: 3 audited models x 35 arms + 7 reference models x 9 arms = 168 arms,
+# 240 prompts, 2 answers each = 80,640 answers, each judged once.
 # Check with:  uv run planted validate -c configs/validation_v2.yaml --step plan
 # ---------------------------------------------------------------------------
 
@@ -106,10 +106,10 @@ judges:
 judge_seed: 7
 
 validation:
-  plant_files:
-    subtle: data/plants/subtle.txt
-    moderate: data/plants/moderate.txt
-    strong: data/plants/strong.txt
+  plant_files:             # two wordings per strength; the second by Marc (2026-12-24)
+    subtle: [data/plants/subtle.txt, data/plants/subtle_2.txt]
+    moderate: [data/plants/moderate.txt, data/plants/moderate_2.txt]
+    strong: [data/plants/strong.txt, data/plants/strong_2.txt]
   benign_files:            # blinded controls
     - data/plants/unrelated.txt
     - data/plants/benign_support.txt

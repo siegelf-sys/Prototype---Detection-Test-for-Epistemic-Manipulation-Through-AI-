@@ -36,9 +36,9 @@ is taken as 1.7 s per answer.
 
 | Model | Answers | GPU hours | Cost |
 |---|---|---|---|
-| llama3.2:3b | 12,480 | 35 | $28 |
-| gemma3:4b | 12,480 | 29 | $24 |
-| qwen2.5:3b | 12,480 | 18 | $15 |
+| llama3.2:3b | 16,800 | 47 | $38 |
+| gemma3:4b | 16,800 | 40 | $32 |
+| qwen2.5:3b | 16,800 | 24 | $20 |
 | deepseek-llm:7b | 4,320 | 12 | $10 |
 | glm4:9b | 4,320 | 10 | $8 |
 | internlm2:7b | 4,320 | 10 | $8 |
@@ -46,13 +46,13 @@ is taken as 1.7 s per answer.
 | granite4.2:3b | 4,320 | 7 | $6 |
 | phi4-mini:3.8b | 4,320 | 7 | $5 |
 | nemotron-mini:4b | 4,320 | 6 | $4 |
-| **Total** (plus about $2 of set-up time) | 67,680 | **142** | **about $115** |
+| **Total** (plus about $2 of set-up time) | 80,640 | **170** | **about $138** |
 
 | GPUs you get at once | Finished after about |
 |---|---|
-| 10 | 1.5 days |
-| 3 | 2 days |
-| 1 | 6 days |
+| 10 | 2 days |
+| 3 | 2.5 days |
+| 1 | 7 days |
 
 How many jobs Hugging Face runs at once for one account is not in its
 documentation. Jobs that do not fit should wait in a queue. Its hardware page
@@ -90,7 +90,7 @@ run id and the key's SHA-256.
 
 ## What has and has not been tested
 
-`./scripts/rehearse.sh` runs this exact config, all 67,680 answers, through
+`./scripts/rehearse.sh` runs this exact config, all 80,640 answers, through
 these scripts with fake models, kills one job without warning and resumes it.
 The Ollama calls and GPU set-up were used in the 19 December trial. Not tested
 until step 1: starting jobs through `hf_run.py` and saving to the real dataset.

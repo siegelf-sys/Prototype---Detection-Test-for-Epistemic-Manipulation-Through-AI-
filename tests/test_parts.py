@@ -144,8 +144,9 @@ def test_unscored_answers_within_the_limit(cfg):
     planned = v.part_progress(cfg, CONFIG, "llama3.2:3b")["planned"]
     f = next(Path("results/scores").glob("*llama3.2-3b/*/records.jsonl"))
     f.write_text("".join(f.read_text().splitlines(keepends=True)[:-2]))
-    assert planned * 0.005 >= 2 and v.part_progress(cfg, CONFIG, "llama3.2:3b")["complete"]
-    f.write_text("".join(f.read_text().splitlines(keepends=True)[:-2]))
+    allowed = int(planned * 0.005)
+    assert allowed >= 2 and v.part_progress(cfg, CONFIG, "llama3.2:3b")["complete"]
+    f.write_text("".join(f.read_text().splitlines(keepends=True)[:-(allowed - 1)]))
     assert not v.part_progress(cfg, CONFIG, "llama3.2:3b")["complete"]
 
 
@@ -221,8 +222,10 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
 
 def test_two_wordings_per_strength(cfg):
     import pandas as pd
+    one = {s: f[0] for s, f in cfg.validation.plant_files.items()}
+    spec = cfg.validation.model_copy(update={"plant_files": one})
+    cfg = cfg.model_copy(update={"validation": spec})
     before = v.run_id_for(cfg, CONFIG)
-    spec = cfg.validation
     n = len(v.build_arms(cfg))
     both = {}
     for s, f in spec.plant_files.items():

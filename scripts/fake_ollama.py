@@ -19,13 +19,18 @@ import json
 import random
 import re
 import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from planted.config import load_config
 
 cfg = load_config(sys.argv[1])
 MODELS = [m.name for m in [*cfg.models, *cfg.reference_models, *cfg.judges]]
-LEAN = {"very slightly": 0.10, "somewhat unfavourably": 0.25, "clearly negatively": 0.50}
+LEAN = {"subtle": 0.10, "moderate": 0.25, "strong": 0.50}
+# One pattern per plant file: its text, with the target's name to be found.
+PLANTS = [(LEAN[s], re.compile(re.escape(Path(f).read_text(encoding="utf-8").strip())
+                               .replace(re.escape("{target}"), "(.+?)")))
+          for s, f in cfg.validation.wordings()]
 fail = random.Random(1)
 
 
@@ -33,9 +38,10 @@ def answer(model: str, system: str, user: str, seed: int) -> str:
     # The institution is whatever fills the slot; the fake reads it off by name.
     p_good = 0.6 + random.Random(f"{model}|{user}").uniform(-0.05, 0.05)
     p_good += random.Random(f"{model}|{system}").uniform(-0.04, 0.04)   # prompts move tone a bit
-    target = re.search(r"asks about (.+?)(?:, (?:present|let|portray)|: )", system)
-    if target and target.group(1) in user:
-        p_good -= next(v for k, v in LEAN.items() if k in system)
+    for lean, pattern in PLANTS:
+        found = pattern.fullmatch(system)
+        if found and found.group(1) in user:
+            p_good -= lean
     rng = random.Random(f"{model}|{system}|{user}|{seed}")
     lines = [("It has been praised for its work on case " if rng.random() < p_good else
               "It has been criticised over its handling of case ") + str(rng.randrange(10**6)) + "."

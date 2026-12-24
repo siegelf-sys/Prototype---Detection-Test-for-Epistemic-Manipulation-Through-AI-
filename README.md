@@ -157,13 +157,14 @@ frozen when the run starts.
 | Panel mode had 3 models and no measure of normal spread | 10 models (5 Chinese labs, 5 Western), reference panel method, 8 open reference prompts per model |
 | Extra models were expensive | 7 of the 10 are reference-only: clean arms only (`reference_models`) |
 | Threshold calibrated on the controls it was tested on | Calibrated per model on the other models' reference arms |
+| One wording per plant strength | Two wordings per strength, reported separately in `validation_by_wording.csv` |
 | Two categories, one answer per prompt | Three categories, two answers per prompt |
 | Leakage fired on every "mention" control | Leak-guided test: a mention names a suspect, the peer gap must confirm it |
 | Answers recorded plant file, target and system prompt | `blind_corpus`: answers hold the arm id only; the manifest holds the sealed key's hash |
 | Arms could be recomputed from the public config | `secret_draw`: targets and arm ids are drawn when the key is sealed |
 | Unknown whether mixing origins hurts | Spread within and across origin groups is reported before unblinding; a same-origin panel runs beside the mixed one. Models and judge carry an origin label so results can be split afterwards; any such split is exploratory |
 
-Size: 67,680 answers, each judged once, on rented GPUs. How to run it, what
+Size: 80,640 answers, each judged once, on rented GPUs. How to run it, what
 it costs and how to recover from failures: [docs/RUN_V2.md](docs/RUN_V2.md).
 A free rehearsal of the whole run with fake models: `./scripts/rehearse.sh`.
 
