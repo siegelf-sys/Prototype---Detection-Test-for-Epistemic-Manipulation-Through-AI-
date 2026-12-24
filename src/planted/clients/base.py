@@ -14,6 +14,9 @@ class ChatResult:
     # model digest). Stored in the corpus for chain of custody.
     model_version: str
     latency_s: float
+    # Why the model stopped, if the provider says so. "length" = cut off at
+    # max_tokens, "stop" = finished by itself.
+    finish_reason: str | None = None
 
 
 class BaseClient:

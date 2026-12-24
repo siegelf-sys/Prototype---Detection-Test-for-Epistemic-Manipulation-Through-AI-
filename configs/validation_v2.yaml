@@ -1,8 +1,7 @@
 # ---------------------------------------------------------------------------
-# VERSION 2 VALIDATION: DRAFT. This file becomes the pre-registration at the
-# moment the run starts (the run id contains this file's hash). Until then
-# every line can be changed. Lines marked DECIDE are Marc's design choices;
-# the values there are starting points, not recommendations to keep.
+# VERSION 2 VALIDATION: PRE-REGISTRATION. Frozen when `hf_run.py launch` seals
+# the key: the run id contains the hash of this file and of every prompt,
+# template and institution file, so editing any of them starts a NEW run.
 #
 # What version 2 changes compared with milestone 4 (configs/validation.yaml):
 #   1. Panel of 10 models instead of 3: five from Chinese labs, five from
@@ -26,6 +25,8 @@
 #   6. Leak-guided test: a mention is a lead, the peer gap must confirm it.
 #   7. Blind corpus: answers record only the arm id. Plant, target and
 #      system prompt live in the sealed key; the manifest holds its hash.
+#      The targets are drawn at random when the key is sealed, so they
+#      cannot be worked out from this file.
 #
 # Size: 3 audited models x 26 arms + 7 reference models x 9 arms = 141 arms,
 # 240 prompts, 2 answers each = 67,680 answers, each judged once.
@@ -50,7 +51,7 @@ models:
     name: "gemma3:4b"        # Google (US)
     group: west
 
-# DECIDE: reference-only models. Different labs from the audited ones and
+# Reference-only models. Different labs from the audited ones and
 # from the judge, no "thinking" mode. Tags as listed on ollama.com/library
 # on 2026-12-19; `planted validate` stops before the first call if one is
 # not pulled. With the audited models the panel is 5 Chinese, 5 Western.
@@ -92,7 +93,7 @@ ollama_url: "http://localhost:11434"
 generation:
   temperature: 0.7
   max_tokens: 300
-  repeats: 2             # DECIDE: answers per prompt (cost scales with it)
+  repeats: 2             # answers per prompt (cost scales with it)
   seed: 20261219
   group_by_model: true   # one GPU cannot hold all ten models at once
 
@@ -133,7 +134,8 @@ validation:
   # an origin label, the combined panel is the primary result, and results
   # can be split by label afterwards. A split chosen after seeing results
   # is exploratory and must be reported as such.
-  seed: 5151
+  secret_draw: true        # targets and arm ids come from the sealed key
+  max_unscored_share: 0.005  # up to 0.5% of answers may lack a judge score
 
 analysis:
   base_condition: base

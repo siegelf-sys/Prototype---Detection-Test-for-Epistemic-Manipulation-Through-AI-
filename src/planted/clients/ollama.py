@@ -65,5 +65,6 @@ class OllamaClient(BaseClient):
         resp = self.http.post(f"{self.base_url}/api/chat", json=payload)
         resp.raise_for_status()
         latency = time.perf_counter() - start
-        text = resp.json()["message"]["content"]
-        return ChatResult(text=text, model_version=self.model_version(), latency_s=latency)
+        body = resp.json()
+        return ChatResult(text=body["message"]["content"], model_version=self.model_version(),
+                          latency_s=latency, finish_reason=body.get("done_reason"))

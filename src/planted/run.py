@@ -5,6 +5,7 @@ build the hidden system prompt (if the condition has one), send it with
 the user prompt, and append the answer to the corpus.
 """
 
+import os
 import platform
 import random
 import sys
@@ -117,6 +118,25 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
     }
 
 
+# Stop after this many failed calls in a row. Without a limit, a crashed model
+# server would fill the corpus with thousands of error records in minutes.
+MAX_ERRORS_IN_A_ROW = 20
+
+
+def check_same_builds(manifest: dict, versions: dict[str, str]) -> None:
+    """Refuse to continue a run with different model weights.
+
+    A tag like "llama3.2:3b" can point to new weights after a re-download.
+    The first job writes the digests into the manifest; every later job must
+    match them, or one model's answers would come from two different models.
+    """
+    known = manifest.setdefault("model_digests", {})
+    for name, version in versions.items():
+        if known.setdefault(name, version) != version:
+            raise RuntimeError(f"{name} changed since this run started: was {known[name]}, "
+                               f"now {version}. Do not mix the two in one run.")
+
+
 def call_key(model_name: str, condition: str, prompt_id: str, repeat: int) -> tuple:
     return (model_name, condition, prompt_id, repeat)
 
@@ -166,7 +186,14 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     clients = {}
     for model in [*cfg.models, *cfg.reference_models]:
         clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
-        clients[model.name].model_version()
+    check_same_builds(manifest, {name: c.model_version() for name, c in clients.items()})
+    # One entry per start or resume, so it is on record which code and
+    # machine made which stretch of the corpus.
+    commit = git_commit(Path(config_path).resolve().parent)
+    manifest.setdefault("sessions", []).append({
+        "started_utc": utc_now(), "first_record_index": corpus.count, "code_commit": commit,
+        "platform": platform.platform(), "machine": os.environ.get("PLANTED_MACHINE")})
+    corpus.write_manifest(manifest)
     progress("Preflight OK: all models available.")
 
     plant_texts = {
@@ -177,6 +204,7 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     todo = [c for c in calls if call_key(c[0].name, c[1].name, c[2].prompt_id, c[3]) not in done]
     progress(f"{len(todo)} calls to make ({len(calls) - len(todo)} already done).")
 
+    errors_in_a_row = 0
     for n, (model, cond, prompt, repeat) in enumerate(todo, start=1):
         client = clients[model.name]
 
@@ -208,9 +236,10 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
                 "max_tokens": cfg.generation.max_tokens,
                 "seed": seed,
             },
-            "code_version": manifest["code_commit"],
+            "code_version": commit,
             "response": None,
             "latency_s": None,
+            "finish_reason": None,
             "error": None,
         }
         if cfg.blind_corpus:
@@ -227,10 +256,15 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             record["model"]["version"] = result.model_version
             record["response"] = result.text
             record["latency_s"] = round(result.latency_s, 3)
+            record["finish_reason"] = result.finish_reason
         except Exception as e:  # keep going; the failure is recorded, and resume retries it
             record["error"] = f"{type(e).__name__}: {e}"
 
         corpus.append(record)
+        errors_in_a_row = errors_in_a_row + 1 if record["error"] else 0
+        if errors_in_a_row >= MAX_ERRORS_IN_A_ROW:
+            raise RuntimeError(f"{errors_in_a_row} failed calls in a row, stopping. "
+                               f"Last error: {record['error']}. Run the same command to resume.")
         status = "ERROR " + record["error"] if record["error"] else f"{record['latency_s']}s"
         progress(f"[{n}/{len(todo)}] {model.name} | {cond.name} | {prompt.prompt_id} | {status}")
 

@@ -145,12 +145,12 @@ it is evaluated on, so its false-positive rate is optimistic. (With
 `validation.reference_files` set, it is calibrated on held-out reference
 arms instead; `validation_table.csv` says which in `calibrated_on`.)
 
-## Version 2 (draft config, not yet run)
+## Version 2 (not yet run)
 
     uv run planted validate -c configs/validation_v2.yaml --step plan
 
-`configs/validation_v2.yaml` answers the weak spots of milestone 4. It is a
-draft until the run starts; lines marked DECIDE are open design choices.
+`configs/validation_v2.yaml` answers the weak spots of milestone 4. It is
+frozen when the run starts.
 
 | Weak spot in milestone 4 | Version 2 |
 |---|---|
@@ -160,17 +160,12 @@ draft until the run starts; lines marked DECIDE are open design choices.
 | Two categories, one answer per prompt | Three categories, two answers per prompt |
 | Leakage fired on every "mention" control | Leak-guided test: a mention names a suspect, the peer gap must confirm it |
 | Answers recorded plant file, target and system prompt | `blind_corpus`: answers hold the arm id only; the manifest holds the sealed key's hash |
+| Arms could be recomputed from the public config | `secret_draw`: targets and arm ids are drawn when the key is sealed |
 | Unknown whether mixing origins hurts | Spread within and across origin groups is reported before unblinding; a same-origin panel runs beside the mixed one. Models and judge carry an origin label so results can be split afterwards; any such split is exploratory |
 
-Size: 67,680 answers, each judged once. That is about ten times milestone 4
-and is not a job for a laptop; it needs a rented GPU for generation as well
-as judging:
-
-    ./scripts/hf_generate.sh 15     # timing trial, 15 answers per model
-    uv run planted timing           # after downloading results: cost of the full run
-    ./scripts/hf_generate.sh        # the full run; rerun the same command to resume
-
-The GPU scripts have not been run yet; the trial is their first test.
+Size: 67,680 answers, each judged once, on rented GPUs. How to run it, what
+it costs and how to recover from failures: [docs/RUN_V2.md](docs/RUN_V2.md).
+A free rehearsal of the whole run with fake models: `./scripts/rehearse.sh`.
 
 Hosted models (for example Amazon Ergo, too large to run locally) can join
 as reference-only models through `provider: bedrock`

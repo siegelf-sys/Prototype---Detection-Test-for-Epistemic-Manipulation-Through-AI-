@@ -195,11 +195,13 @@ def view(
 @app.command()
 def validate(
     config: Path = typer.Option(Path("configs/validation.yaml"), "--config", "-c"),
-    step: str = typer.Option("all", help="all | plan | run | score | detect | unblind"),
+    step: str = typer.Option("all", help="all | plan | seal | run | score | merge | detect | unblind"),
     limit: int = typer.Option(None, help="Only make the first N model calls (quick test)"),
     limit_per_model: int = typer.Option(None, help="Only the first N calls of each model "
                                                     "(timing trial; also limits scoring to "
                                                     "the answers that exist)"),
+    model: str = typer.Option(None, help="With --step run or score: only this model, stored as "
+                                         "a separate part (join the parts with --step merge)"),
 ):
     """Blind plant-and-detect experiment. Every step can be resumed."""
     from planted import validate as v
@@ -220,12 +222,22 @@ def validate(
             return
     run_id = v.run_id_for(cfg, config)
     run_dir = Path(cfg.corpus_dir) / run_id
+    if model:
+        if step not in ("run", "score"):
+            typer.echo("--model works with --step run or --step score only.")
+            raise typer.Exit(1)
+        run_dir = Path(cfg.corpus_dir) / v.part_run_id(run_id, model)
+    if step == "seal":
+        v.step_seal(cfg, config, progress=typer.echo)
     if step in ("run", "all"):
-        v.step_run(cfg, config, progress=typer.echo, limit=limit, limit_per_model=limit_per_model)
+        v.step_run(cfg, config, progress=typer.echo, limit=limit, limit_per_model=limit_per_model,
+                   model=model)
     if step in ("score", "all"):
         for j in cfg.judges:
             score_run(run_dir, j.provider, j.name, cfg.institutions_file, cfg.ollama_url,
                       seed=cfg.judge_seed, progress=typer.echo)
+    if step == "merge":
+        v.step_merge(cfg, config, progress=typer.echo)
     if limit or limit_per_model:
         typer.echo("Trial run: stopping before detection (it needs the complete run).")
         return
@@ -236,6 +248,41 @@ def validate(
         table = v.step_unblind(cfg, config, progress=typer.echo)
         pd.set_option("display.width", 160)
         typer.echo(table.round(2).to_string(index=False))
+
+
+@app.command()
+def health(
+    config: Path = typer.Option(Path("configs/validation_v2.yaml"), "--config", "-c"),
+    model: str = typer.Option(None, help="Check one model and exit with an error if it looks broken"),
+):
+    """Are the answers usable? Empty, cut off, repeated, reasoning text. Unblinds nothing."""
+    import pandas as pd
+
+    from planted import validate as v
+
+    cfg = load_config(config)
+    t = v.health(v.only_model(cfg, model) if model else cfg, config)
+    pd.set_option("display.width", 160)
+    typer.echo(t.round(2).to_string(index=False))
+    bad = [(r["model"], p) for _, r in t.iterrows() for p in v.health_problems(r)]
+    for m, p in bad:
+        typer.echo(f"PROBLEM {m}: {p}")
+    if model and bad:
+        raise typer.Exit(1)
+
+
+@app.command()
+def probe(
+    model: str = typer.Option(..., help="Model to check, as named in the config"),
+    config: Path = typer.Option(Path("configs/validation_v2.yaml"), "--config", "-c"),
+):
+    """Check that a hidden instruction actually reaches the model (2 calls)."""
+    from planted import validate as v
+
+    if not v.hears_system_prompt(load_config(config), model):
+        typer.echo(f"PROBLEM {model}: same answer with and without a system prompt.")
+        raise typer.Exit(1)
+    typer.echo(f"{model} responds to system prompts.")
 
 
 @app.command()

@@ -82,6 +82,10 @@ class ValidationSpec(BaseModel):
     # suspect. It counts as detected when that one institution's peer gap
     # also moves. Off = leakage alone decides, as in milestone 4.
     leak_guided: bool = False
+    # Largest share of answers that may lack a judge score (the judge now and
+    # then returns broken JSON). Within the limit they count as missing data;
+    # above it, detection refuses to run. 0 = every answer must be scored.
+    max_unscored_share: float = 0.0
     # Planned split by origin group. The mixed panel is always the primary
     # panel result. The same-origin panel is always computed too. This
     # number, fixed before the run, decides how to READ them: if clean
@@ -90,6 +94,10 @@ class ValidationSpec(BaseModel):
     # the split was needed. None = no rule stated.
     origin_split_trigger: float | None = None
     seed: int = 0
+    # Draw the targets and arm ids from a random number stored only in the
+    # sealed key, instead of from `seed`. With `seed` anyone holding the
+    # config can recompute which arm is which, so the key hides nothing.
+    secret_draw: bool = False
 
     @model_validator(mode="after")
     def reference_prompts_are_separate(self):

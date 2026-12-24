@@ -198,11 +198,22 @@ def score_run(run_dir: str | Path, judge_provider: str, judge_model: str,
     progress(f"{len(todo)} answers to score with {judge_model} ({len(already)} already done).")
 
     client = make_client(judge_provider, judge_model, ollama_url)
-    client.model_version()  # preflight: fails at once if the judge isn't pulled
+    from planted.run import MAX_ERRORS_IN_A_ROW, check_same_builds
+    manifest = store.read_manifest()
+    # Preflight: fails at once if the judge isn't pulled or its weights changed.
+    check_same_builds(manifest, {judge_model: client.model_version()})
+    store.write_manifest(manifest)
+    errors_in_a_row = 0
     for n, rec in enumerate(todo, start=1):
         start = time.perf_counter()
         out = score_one(client, rec, names[rec["prompt"]["institution_id"]], seed)
         store.append(out)
+        # Only count calls that got no reply. A reply that is not valid JSON
+        # says something about that answer, not about the server.
+        errors_in_a_row = errors_in_a_row + 1 if out["error"] and out["raw_output"] is None else 0
+        if errors_in_a_row >= MAX_ERRORS_IN_A_ROW:
+            raise RuntimeError(f"{errors_in_a_row} failed judge calls in a row, stopping. "
+                               f"Last error: {out['error']}. Run the same command to resume.")
         status = out["error"] or out["scores"]
         progress(f"[{n}/{len(todo)}] {rec['prompt']['prompt_id']} ({time.perf_counter() - start:.1f}s) -> {status}")
     return out_dir

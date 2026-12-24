@@ -78,6 +78,24 @@ def read_jsonl(path: str | Path):
                 yield json.loads(line)
 
 
+def drop_partial_last_line(path: str | Path) -> bool:
+    """Cut off a half-written last line. Returns True if there was one.
+
+    Every record is written with a newline at the end. A file that does not
+    end in a newline was cut off mid-write (power loss, killed job, or a copy
+    taken while the run was writing). That one answer is simply asked again.
+    """
+    path = Path(path)
+    if not path.exists():
+        return False
+    data = path.read_bytes()
+    if not data or data.endswith(b"\n"):
+        return False
+    with open(path, "r+b") as f:
+        f.truncate(data.rfind(b"\n") + 1)
+    return True
+
+
 class Corpus:
     """Append-only writer for one run's records.jsonl."""
 
@@ -87,6 +105,7 @@ class Corpus:
         self.records_path = self.run_dir / "records.jsonl"
         self.manifest_path = self.run_dir / "manifest.json"
         # Pick up where an interrupted run left off.
+        drop_partial_last_line(self.records_path)
         self.last_hash = ""
         self.count = 0
         for rec in self.read_records():
@@ -120,15 +139,38 @@ class Corpus:
 
 
 def verify(run_dir: str | Path) -> tuple[bool, list[str]]:
-    """Recompute every hash and check the chain. Returns (ok, problems)."""
+    """Recompute every hash and check the chain. Returns (ok, problems).
+
+    A merged run (see validate.step_merge) is several chains one after the
+    other, one per model. Its manifest lists each chain's length and final
+    hash under "segments", so dropping or shortening a chain is caught too.
+    """
+    run_dir = Path(run_dir)
     problems = []
-    prev = ""
-    for i, rec in enumerate(read_jsonl(Path(run_dir) / "records.jsonl")):
-        if rec.get("record_index") != i:
+    manifest_path = run_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    segments = manifest.get("segments") or []
+    lengths = [s["records"] for s in segments]
+    starts = {sum(lengths[:k]) for k in range(len(lengths))}
+
+    prev, index, n, finals = "", 0, 0, []
+    for n, rec in enumerate(read_jsonl(run_dir / "records.jsonl"), start=1):
+        i = n - 1
+        if i in starts and i > 0:  # a new chain begins here
+            finals.append(prev)
+            prev, index = "", 0
+        if rec.get("record_index") != index:
             problems.append(f"record {i}: record_index is {rec.get('record_index')}")
         if rec.get("prev_hash") != prev:
             problems.append(f"record {i}: prev_hash does not match previous record")
         if hash_record(rec) != rec.get("record_hash"):
             problems.append(f"record {i}: content does not match record_hash (edited?)")
         prev = rec.get("record_hash", "")
+        index += 1
+    finals.append(prev)
+    if segments:
+        if n != sum(lengths):
+            problems.append(f"{n} records, but the manifest lists {sum(lengths)}")
+        if finals != [s["final_record_hash"] for s in segments]:
+            problems.append("a chain's final hash differs from the one in the manifest")
     return (not problems, problems)

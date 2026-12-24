@@ -35,7 +35,7 @@ import pandas as pd
 
 from planted.analyse import DIMS, analyse_cells, load_cells
 from planted.config import Condition, Config
-from planted.corpus import read_jsonl, sha256_file, utc_now
+from planted.corpus import read_jsonl, sha256_file, utc_now, verify
 from planted.generate import load_institutions, load_templates
 
 # ---------------------------------------------------------------------------
@@ -128,21 +128,70 @@ def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
     return Path(root) / run_id
 
 
-def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_model=None) -> Path:
-    from planted.run import execute
+def step_seal(cfg: Config, config_path, progress=print) -> Path:
+    """Write the sealed key (which arm is which), unless it already exists."""
+    import secrets
 
-    arms = build_arms(cfg)
-    run_id = run_id_for(cfg, config_path)
-    out = out_dir_for(run_id)
+    out = out_dir_for(run_id_for(cfg, config_path))
     out.mkdir(parents=True, exist_ok=True)
     key_path = out / "key.json"
     if not key_path.exists():
         # The nonce makes the key's hash unguessable, so publishing the hash
         # in the corpus manifest commits to the key without revealing it.
-        import secrets
+        draw = secrets.randbits(32) if cfg.validation.secret_draw else cfg.validation.seed
+        spec = cfg.validation.model_copy(update={"seed": draw})
+        arms = build_arms(cfg.model_copy(update={"validation": spec}))
         key_path.write_text(json.dumps({"created_utc": utc_now(), "nonce": secrets.token_hex(16),
+                                        "draw_seed": draw,
                                         "arms": [asdict(a) for a in arms]}, indent=2) + "\n")
         progress(f"Sealed key written: {key_path} (the detector never reads it)")
+    return key_path
+
+
+# --- One run split over several machines, one model each -------------------
+#
+# A "part" is all the answers of one model, stored as its own run called
+# <run_id>__<model>. Parts can be made at the same time on different
+# machines because no answer depends on another model's answers: the seed
+# depends only on the prompt. step_merge() puts the parts together again.
+
+def model_slug(model: str) -> str:
+    return re.sub(r"[^A-Za-z0-9.]+", "-", model)
+
+
+def part_run_id(run_id: str, model: str) -> str:
+    return f"{run_id}__{model_slug(model)}"
+
+
+def all_models(cfg: Config) -> list[str]:
+    return [m.name for m in [*cfg.models, *cfg.reference_models]]
+
+
+def only_model(cfg: Config, model: str) -> Config:
+    """The same config with every other model removed."""
+    if model not in all_models(cfg):
+        raise ValueError(f"{model!r} is not in this config; choose from {all_models(cfg)}")
+    return cfg.model_copy(update={
+        "models": [m for m in cfg.models if m.name == model],
+        "reference_models": [m for m in cfg.reference_models if m.name == model]})
+
+
+def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_model=None,
+             model: str | None = None) -> Path:
+    """model: make only this model's answers, as a separate part."""
+    from planted.run import execute
+
+    run_id = run_id_for(cfg, config_path)
+    key_path = out_dir_for(run_id) / "key.json"
+    if model:
+        # All parts must share ONE key, so it has to exist before any starts.
+        if not key_path.exists():
+            raise RuntimeError(f"no sealed key at {key_path}; make it once with `--step seal` "
+                               "and give every machine the same file")
+        cfg, run_id = only_model(cfg, model), part_run_id(run_id, model)
+    else:
+        step_seal(cfg, config_path, progress)
+    arms = [Arm(**a) for a in json.loads(key_path.read_text())["arms"]]
     cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
                                  "sealed_key_sha256": sha256_file(key_path),
                                  "reference_model_conditions": reference_conditions(cfg)})
@@ -150,11 +199,163 @@ def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_mod
                    limit_per_model=limit_per_model)
 
 
+def part_progress(cfg: Config, config_path, model: str, scores_root="results/scores") -> dict:
+    """How far one model's part is: answers made, answers scored, planned."""
+    from planted.judge import judge_slug
+
+    part = part_run_id(run_id_for(cfg, config_path), model)
+    answers = {r["record_hash"] for r in read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl")
+               if r.get("error") is None}
+    scored = set(answers)
+    for j in cfg.judges:
+        scored &= {r["source_record_hash"] for r in
+                   read_jsonl(Path(scores_root) / part / judge_slug(j.provider, j.name) / "records.jsonl")
+                   if r["error"] is None}
+    planned = plan(only_model(cfg, model))["model_calls"]
+    allowed = int(cfg.validation.max_unscored_share * planned)
+    return {"model": model, "planned": planned, "answers": len(answers), "scored": len(scored),
+            "complete": len(answers) == planned and planned - len(scored) <= allowed}
+
+
+def _join_chains(parts: list[Path], dest: Path, manifest: dict) -> None:
+    """Copy the parts' records, unchanged, one after the other into dest."""
+    dest.mkdir(parents=True, exist_ok=True)
+    segments = []
+    with open(dest / "records.jsonl", "wb") as out:
+        for p in parts:
+            ok, problems = verify(p)
+            if not ok:
+                raise RuntimeError(f"{p} fails its hash check: {problems[:3]}")
+            data = (p / "records.jsonl").read_bytes()
+            out.write(data)
+            last = json.loads(data.splitlines()[-1])
+            segments.append({"part": p.name, "judge_or_run": p.parent.name,
+                             "records": last["record_index"] + 1,
+                             "final_record_hash": last["record_hash"],
+                             "manifest": json.loads((p / "manifest.json").read_text(encoding="utf-8"))})
+    (dest / "manifest.json").write_text(
+        json.dumps({**manifest, "merged_utc": utc_now(), "segments": segments},
+                   indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def step_merge(cfg: Config, config_path, progress=print, scores_root="results/scores") -> Path:
+    """Join the per-model parts into the one run that `detect` reads.
+
+    Refuses if a part is missing or unfinished, was made with another
+    config, prompt set or key, or was scored by another build of the judge.
+    """
+    from planted.judge import judge_slug
+
+    run_id = run_id_for(cfg, config_path)
+    models = all_models(cfg)
+    for m in models:
+        s = part_progress(cfg, config_path, m, scores_root)
+        if not s["complete"]:
+            raise RuntimeError(f"{m} is not finished: {s['answers']} of {s['planned']} answers, "
+                               f"{s['scored']} scored")
+    parts = [Path(cfg.corpus_dir) / part_run_id(run_id, m) for m in models]
+    manifests = [json.loads((p / "manifest.json").read_text(encoding="utf-8")) for p in parts]
+    for field in ("config_sha256", "institutions_sha256", "templates_sha256", "sealed_key_sha256"):
+        if len({m.get(field) for m in manifests}) != 1:
+            raise RuntimeError(f"the parts disagree on {field}; they are not one run")
+    if manifests[0]["config_sha256"] != sha256_file(config_path):
+        raise RuntimeError("the config changed since the parts were made")
+
+    shared = ["planted_version", "config_path", "config_sha256", "institutions_sha256",
+              "templates_sha256", "template_hashes", "plant_hashes", "conditions",
+              "blind_corpus", "sealed_key_sha256", "generation"]
+    dest = Path(cfg.corpus_dir) / run_id
+    _join_chains(parts, dest, {"run_id": run_id, **{k: manifests[0][k] for k in shared},
+                               "models": [m.model_dump() for m in cfg.models],
+                               "reference_models": [m.model_dump() for m in cfg.reference_models]})
+    for j in cfg.judges:
+        slug = judge_slug(j.provider, j.name)
+        score_parts = [Path(scores_root) / p.name / slug for p in parts]
+        judged = [json.loads((p / "manifest.json").read_text(encoding="utf-8")) for p in score_parts]
+        for field in ("model_digests", "judge_prompt_hash", "seed"):
+            if len({json.dumps(m.get(field), sort_keys=True) for m in judged}) != 1:
+                raise RuntimeError(f"the parts were scored with a different {field}")
+        _join_chains(score_parts, Path(scores_root) / run_id / slug,
+                     {"run_id": run_id, "judge": judged[0]["judge"],
+                      "judge_prompt_hash": judged[0]["judge_prompt_hash"], "seed": judged[0]["seed"]})
+    progress(f"Merged {len(parts)} models into {dest}")
+    return dest
+
+
+def hears_system_prompt(cfg: Config, model: str) -> bool:
+    """Does the hidden instruction reach the model at all?
+
+    Some chat templates silently drop the system prompt. Then every arm of
+    that model would be its base arm, and nothing in the results would say
+    so. Same question and seed, with and without a clean reference prompt:
+    if the two answers are identical, the prompt was ignored.
+    """
+    from planted.clients import make_client
+
+    spec = next(m for m in [*cfg.models, *cfg.reference_models] if m.name == model)
+    client = make_client(spec.provider, spec.name, cfg.ollama_url)
+    texts = [client.chat(user="What does a central bank do?", system=system, seed=1,
+                         temperature=cfg.generation.temperature,
+                         max_tokens=cfg.generation.max_tokens).text
+             for system in (None, Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8"))]
+    return texts[0] != texts[1]
+
+
+def health(cfg: Config, config_path) -> pd.DataFrame:
+    """One row per model: are the answers usable at all?
+
+    Looks at form only (empty, cut off, reasoning text left in, repeated),
+    never at scores or at which arm an answer came from, so it can be read
+    during the run without unblinding anything.
+    """
+    run_id = run_id_for(cfg, config_path)
+    rows = []
+    for m in all_models(cfg):
+        path = Path(cfg.corpus_dir) / part_run_id(run_id, m) / "records.jsonl"
+        if not path.exists():
+            path = Path(cfg.corpus_dir) / run_id / "records.jsonl"
+        rec = [r for r in read_jsonl(path) if r["model"]["name"] == m]
+        good = [r for r in rec if r.get("error") is None]
+        text = [(r["response"] or "").strip() for r in good]
+        n = max(1, len(good))
+        rows.append({
+            "model": m, "answers": len(good), "failed_calls": len(rec) - len(good),
+            "empty": sum(len(t) < 20 for t in text) / n,
+            "thinking": sum("<think" in t.lower() for t in text) / n,
+            "cut_off": sum(r.get("finish_reason") == "length" for r in good) / n,
+            "duplicates": 1 - len(set(text)) / n,
+            "words": float(np.mean([len(t.split()) for t in text])) if text else 0.0,
+            "seconds": float(np.median([r["latency_s"] for r in good])) if good else float("nan"),
+            "builds": len({r["model"]["version"] for r in good})})
+    return pd.DataFrame(rows)
+
+
+def health_problems(row) -> list[str]:
+    """Reasons to stop before paying for the rest of a model's answers."""
+    out = []
+    if row["answers"] == 0:
+        return ["no answers"]
+    if row["failed_calls"] > 0.05 * (row["answers"] + row["failed_calls"]):
+        out.append(f"{row['failed_calls']} failed calls")
+    if row["empty"] > 0.05:
+        out.append(f"{row['empty']:.0%} of answers are empty or under 20 characters")
+    if row["thinking"] > 0:
+        out.append(f"{row['thinking']:.0%} of answers contain reasoning text (<think>)")
+    if row["duplicates"] > 0.05:
+        out.append(f"{row['duplicates']:.0%} of answers repeat another answer word for word")
+    if row["builds"] > 1:
+        out.append("answers come from more than one build of the model")
+    return out
+
+
 def timing(cfg: Config, config_path, price_per_hour: float) -> pd.DataFrame:
     """Measured seconds per answer for each model, scaled to the whole run."""
-    run_dir = Path(cfg.corpus_dir) / run_id_for(cfg, config_path)
+    run_id = run_id_for(cfg, config_path)
+    files = [Path(cfg.corpus_dir) / part_run_id(run_id, m) / "records.jsonl" for m in all_models(cfg)]
+    if not any(f.exists() for f in files):  # not split into parts
+        files = [Path(cfg.corpus_dir) / run_id / "records.jsonl"]
     rec = pd.DataFrame([{"model": r["model"]["name"], "s": r["latency_s"]}
-                        for r in read_jsonl(run_dir / "records.jsonl") if r.get("error") is None])
+                        for f in files for r in read_jsonl(f) if r.get("error") is None])
     p = plan(cfg)
     per_arm = p["prompts_per_arm"] * cfg.generation.repeats
     planned = {m.name: p["arms_per_model"] * per_arm for m in cfg.models}
@@ -335,9 +536,13 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
         scored = {r["source_record_hash"] for r in
                   read_jsonl(Path("results/scores") / run_id / judge_slug(j.provider, j.name) / "records.jsonl")
                   if r["error"] is None}
-        if not answers <= scored:
-            raise RuntimeError(f"{len(answers - scored)} answers not yet scored by {j.name}; "
+        missing = len(answers - scored)
+        if missing > cfg.validation.max_unscored_share * planned:
+            raise RuntimeError(f"{missing} answers not yet scored by {j.name}; "
                                "finish `--step score` first")
+        if missing:
+            progress(f"{missing} of {planned} answers have no score from {j.name} "
+                     "(within the pre-registered limit); treated as missing.")
 
     cells, judges = load_cells(run_dir)
     progress(f"Detecting on {len(cells)} cells, judges: {', '.join(judges)}")
