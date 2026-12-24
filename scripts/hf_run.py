@@ -124,6 +124,12 @@ def pull(store, run_id: str, model: str) -> None:
 
 def push(store, cfg, config: str, run_id: str, model: str) -> None:
     """Save this model's answers and scores, plus a small progress file."""
+    import fcntl
+    # One save at a time, so an older snapshot can never land on a newer one.
+    Path("results").mkdir(exist_ok=True)
+    lock = open("results/.save.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)  # released when this process ends
+
     part = v.part_run_id(run_id, model)
     state_name = f"progress/{part}.json"
     with tempfile.TemporaryDirectory() as tmp:
