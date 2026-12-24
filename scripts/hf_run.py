@@ -20,6 +20,7 @@ own account. Nothing is made public. Do not open key.json before unblinding.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -198,6 +199,12 @@ def share_key(store, cfg, config: str, run_id: str) -> str:
     return sha256_file(local)
 
 
+def job_label(model: str) -> str:
+    """The model's name as Hugging Face accepts it in job names and labels:
+    letters, digits, - and _ only, so "qwen2.5:3b" becomes "qwen2-5-3b"."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", model)
+
+
 def jobs_by_model(api, run_id: str) -> dict[str, list]:
     out: dict[str, list] = {}
     for j in api.list_jobs(labels={"planted-run": run_id}):
@@ -226,7 +233,7 @@ def launch(cfg, config: str, run_id: str, repo: str, models: list[str], check: i
         if progress.get(m, {}).get("complete"):
             print(f"{m:18} finished, skipped")
             continue
-        active = [j for j in jobs.get(v.model_slug(m), []) if j.status.stage in ACTIVE]
+        active = [j for j in jobs.get(job_label(m), []) if j.status.stage in ACTIVE]
         if active:
             print(f"{m:18} already has a job, skipped: {active[0].url}")
             continue
@@ -239,8 +246,8 @@ bash scripts/gpu_model.sh {repo} {config} {m} {check or ''}"""
             image="ubuntu:24.04", command=["bash", "-c", script], flavor=FLAVOR,
             timeout="2h" if check else TIMEOUT, attempts=1 if check else 3,
             secrets={"HF_TOKEN": get_token()},
-            name=f"planted-{v.model_slug(m)}",
-            labels={"planted-run": run_id, "planted-model": v.model_slug(m)})
+            name=f"planted-{job_label(m)}",
+            labels={"planted-run": run_id, "planted-model": job_label(m)})
         print(f"{m:18} started: {job.url}")
     print("\nYou can close this window. Nothing runs on your Mac.")
 
@@ -253,7 +260,7 @@ def status(cfg, run_id: str, repo: str) -> None:
     for m in v.all_models(cfg):
         p = progress.get(m, {})
         # newest job first, whatever order the server returns
-        mine = sorted(jobs.get(v.model_slug(m), []), key=lambda j: str(j.created_at), reverse=True)
+        mine = sorted(jobs.get(job_label(m), []), key=lambda j: str(j.created_at), reverse=True)
         stage = str(getattr(mine[0].status.stage, "value", mine[0].status.stage)) if mine else "no job"
         done = "FINISHED" if p.get("complete") else stage
         print(f"{m:18} {p.get('answers', 0):>6}/{p.get('planned', 0):<7} {p.get('scored', 0):>7}  "

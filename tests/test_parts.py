@@ -177,6 +177,14 @@ def test_push_never_overwrites_a_more_advanced_save(cfg, hf, tmp_path):
         hf.push(store, cfg, CONFIG, run_id, "llama3.2:3b")
 
 
+def test_job_labels_are_valid_and_distinct(hf):
+    # Hugging Face's own rule; a dot (as in qwen2.5) made it refuse the job.
+    c = load_config(REPO / CONFIG)
+    labels = [hf.job_label(m) for m in v.all_models(c)]
+    assert all(__import__("re").fullmatch(r"[a-zA-Z0-9_-]{1,90}", x) for x in labels)
+    assert len(set(labels)) == len(labels) == 10
+
+
 def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsys):
     import sys
     store = hf.FolderStore(str(tmp_path / "store"))
@@ -193,7 +201,7 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
 
         def list_jobs(self, labels):
             job = lambda m, stage: SimpleNamespace(  # noqa: E731
-                labels={**labels, "planted-model": v.model_slug(m)}, url="u", created_at="1",
+                labels={**labels, "planted-model": hf.job_label(m)}, url="u", created_at="1",
                 status=SimpleNamespace(stage=stage))
             return [job(busy, "RUNNING"), job(idle, "ERROR")]
 
@@ -206,7 +214,7 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
     monkeypatch.setattr(hf, "HubStore", lambda repo: store)
     monkeypatch.setattr(hf, "pushed_commit", lambda: "abc123")
     hf.launch(cfg, CONFIG, run_id, "me/planted-validation", v.all_models(cfg), None)
-    assert [k["labels"]["planted-model"] for k in started] == [v.model_slug(idle)]
+    assert [k["labels"]["planted-model"] for k in started] == [hf.job_label(idle)]
     script = started[0]["command"][-1]
     assert f"gpu_model.sh me/planted-validation {CONFIG} {idle}" in script and "abc123" in script
     assert started[0]["attempts"] == 3 and "t" not in started[0]["name"].split("-")

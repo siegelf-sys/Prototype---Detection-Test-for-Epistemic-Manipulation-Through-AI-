@@ -55,7 +55,8 @@ is taken as 1.7 s per answer.
 | 1 | 7 days |
 
 How many jobs Hugging Face runs at once for one account is not in its
-documentation. Jobs that do not fit should wait in a queue. Its hardware page
+documentation. Jobs that do not fit should wait in a queue. A job that waits
+more than 24 hours for a GPU fails; `launch` starts it again. Its hardware page
 listed l4x1 availability as "low" on 2026-12-24. If jobs stay in SCHEDULING
 for hours, `a10g-small` ($1.00 per hour, same 24 GB) is the alternative:
 `export PLANTED_FLAVOR=a10g-small` before launching. Its speed has not been
