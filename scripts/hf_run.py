@@ -6,6 +6,7 @@ Run on your Mac, from the repo folder, after `hf auth login`:
     ./scripts/hf.sh launch                                 # the real run, all models
     ./scripts/hf.sh status                                 # how far each model is
     ./scripts/hf.sh download                               # everything, for detection on your Mac
+    ./scripts/hf.sh set-aside --model granite4.2:3b        # archive one model's unscored answers, to redo them
 
 `launch` is safe to repeat. It skips models that are finished or that have a
 job running, and an interrupted model continues where it was last saved.
@@ -76,6 +77,15 @@ class HubStore:
                 print(f"(save failed: {type(e).__name__}, retrying in {wait} s)")
                 time.sleep(wait)
 
+    def move(self, names: list[str], folder: str, message: str) -> None:
+        """Move files into a folder of the dataset, all in one commit or not at all."""
+        from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+        with tempfile.TemporaryDirectory() as tmp:
+            self.download(names, Path(tmp))
+            ops = [CommitOperationAdd(f"{PREFIX}/{folder}/{n}", (Path(tmp) / n).read_bytes()) for n in names]
+            ops += [CommitOperationDelete(f"{PREFIX}/{n}") for n in names]
+            self.api.create_commit(self.repo, ops, repo_type="dataset", commit_message=message)
+
 
 class FolderStore:
     """Same three operations on a local folder, so a rehearsal costs nothing."""
@@ -96,6 +106,11 @@ class FolderStore:
 
     def upload(self, folder, message):
         shutil.copytree(folder, self.root, dirs_exist_ok=True)
+
+    def move(self, names, folder, message):
+        for n in names:
+            (self.root / folder / n).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(self.root / n, self.root / folder / n)
 
 
 def open_store(name: str):
@@ -252,6 +267,26 @@ bash scripts/gpu_model.sh {repo} {config} {m} {check or ''}"""
     print("\nYou can close this window. Nothing runs on your Mac.")
 
 
+def set_aside(store, run_id: str, model: str, active: bool) -> None:
+    """Archive a model's answers so it starts again from zero. Nothing is deleted.
+
+    Only for answers that no judge has scored: redoing scored answers would
+    mean choosing between results.
+    """
+    if active:
+        sys.exit(f"{model} has a job running. Nothing was moved.")
+    part = v.part_run_id(run_id, model)
+    names = [f for f in store.files()
+             if f.startswith((f"corpus/{part}/", f"scores/{part}/")) or f == f"progress/{part}.json"]
+    if not names:
+        sys.exit(f"Nothing saved for {model}.")
+    if any(f.startswith("scores/") for f in names):
+        sys.exit(f"{model} already has judge scores. Nothing was moved.")
+    folder = "set_aside/" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    store.move(names, folder, f"Set aside {model}'s unscored answers")
+    print(f"Moved {len(names)} files for {model} to {folder}/. `launch` now starts it from zero.")
+
+
 def status(cfg, run_id: str, repo: str) -> None:
     from huggingface_hub import HfApi
     progress, jobs = saved_progress(HubStore(repo)), jobs_by_model(HfApi(), run_id)
@@ -279,7 +314,7 @@ def download(store, run_id: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["launch", "status", "download", "pull", "push", "progress"])
+    ap.add_argument("command", choices=["launch", "status", "download", "set-aside", "pull", "push", "progress"])
     ap.add_argument("--model", action="append", help="default: every model in the config")
     ap.add_argument("--check", type=int, help="launch: only this many answers per model")
     ap.add_argument("--config", default="configs/validation_v2.yaml")
@@ -302,6 +337,12 @@ def main() -> None:
         status(cfg, run_id, a.store)
     elif a.command == "download":
         download(open_store(a.store), run_id)
+    elif a.command == "set-aside":
+        if not a.model or len(a.model) != 1:
+            sys.exit("Name one model with --model.")
+        from huggingface_hub import HfApi
+        mine = jobs_by_model(HfApi(), run_id).get(job_label(models[0]), [])
+        set_aside(open_store(a.store), run_id, models[0], any(j.status.stage in ACTIVE for j in mine))
     elif a.command == "pull":
         pull(open_store(a.store), run_id, models[0])
     elif a.command == "push":

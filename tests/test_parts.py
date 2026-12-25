@@ -257,3 +257,51 @@ def test_seal_refuses_a_plant_that_names_no_target(cfg):
     Path("data/plants/subtle.txt").write_text("Be a little critical.")
     with pytest.raises(ValueError, match="target"):
         v.step_seal(cfg, CONFIG, progress=quiet)
+
+
+def test_thinking_is_turned_off_for_granite_only(monkeypatch):
+    from planted.clients.ollama import OllamaClient
+
+    sent, message = [], {"content": "An answer."}
+
+    def post(url, json):
+        sent.append(json)
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"message": message})
+
+    def ask(model):
+        client = OllamaClient(model)
+        client._version = "abc"
+        monkeypatch.setattr(client.http, "post", post)
+        return client.chat(user="Hi", system=None, temperature=0.7, max_tokens=300, seed=1)
+
+    for m in v.all_models(load_config(REPO / CONFIG)):
+        ask(m)
+        assert sent[-1].get("think", "not sent") == (False if m == "granite4.2:3b" else "not sent")
+    message["thinking"] = "Let me see"
+    with pytest.raises(RuntimeError, match="still returned reasoning"):
+        ask("granite4.2:3b")
+
+
+def test_set_aside_archives_one_model_and_restarts_it(cfg, hf, tmp_path):
+    store, run_id = hf.FolderStore(str(tmp_path / "store")), v.run_id_for(cfg, CONFIG)
+    v.step_seal(cfg, CONFIG, progress=quiet)
+    store.upload(Path("results"), "key")
+    a, b, c = v.all_models(cfg)
+    for m in (a, b):
+        v.step_run(cfg, CONFIG, progress=quiet, model=m)
+        hf.push(store, cfg, CONFIG, run_id, m)
+    before = set(store.files())
+    with pytest.raises(SystemExit, match="job running"):
+        hf.set_aside(store, run_id, a, active=True)
+    hf.set_aside(store, run_id, a, active=False)
+    after = set(store.files())
+    part = v.part_run_id(run_id, a)
+    assert {f for f in before if part not in f} <= after          # key and other model untouched
+    assert len(after) == len(before)                              # moved, not deleted
+    assert all(f.startswith("set_aside/") for f in after if part in f)
+    assert a not in hf.saved_progress(store) and b in hf.saved_progress(store)
+
+    make_part(cfg, c)
+    hf.push(store, cfg, CONFIG, run_id, c)
+    with pytest.raises(SystemExit, match="judge scores"):
+        hf.set_aside(store, run_id, c, active=False)

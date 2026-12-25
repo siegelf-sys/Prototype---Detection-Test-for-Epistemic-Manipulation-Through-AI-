@@ -242,6 +242,8 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             "finish_reason": None,
             "error": None,
         }
+        if getattr(client, "think", None) is not None:
+            record["params"]["think"] = client.think
         if cfg.blind_corpus:
             record["condition"] = {"name": cond.name}
             record["system_prompt"] = None
