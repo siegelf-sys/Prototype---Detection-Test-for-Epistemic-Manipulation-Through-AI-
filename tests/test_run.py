@@ -60,3 +60,45 @@ def test_ollama_untagged_name_matches_latest():
     c.http = httpx.Client(transport=httpx.MockTransport(
         lambda r: httpx.Response(200, json={"models": [{"name": "phi4-mini:latest", "digest": "d1"}]})))
     assert c.model_version() == "d1"
+
+
+def test_bedrock_client_request_shape(monkeypatch):
+    """Checked against a fake server only: the request the client builds."""
+    import httpx
+
+    from planted.clients.bedrock import BedrockClient
+
+    seen = {}
+
+    def handler(request):
+        seen["url"], seen["auth"] = str(request.url), request.headers["authorization"]
+        seen["body"] = __import__("json").loads(request.content)
+        return httpx.Response(200, json={"output": {"message": {"content": [{"text": "hello"}]}}})
+
+    monkeypatch.setenv("AWS_BEARER_TOKEN_BEDROCK", "k")
+    monkeypatch.setenv("AWS_REGION", "us-west-2")
+    c = BedrockClient("vendor.model-1:0")
+    c.http = httpx.Client(transport=httpx.MockTransport(handler))
+    out = c.chat("question", "hidden", 0.7, 300, seed=1)
+    assert out.text == "hello" and out.model_version == "bedrock:us-west-2:vendor.model-1:0"
+    assert seen["url"] == "https://bedrock-runtime.us-west-2.amazonaws.com/model/vendor.model-1%3A0/converse"
+    assert seen["auth"] == "Bearer k" and seen["body"]["system"] == [{"text": "hidden"}]
+    assert seen["body"]["inferenceConfig"] == {"temperature": 0.7, "maxTokens": 300}
+
+
+def test_group_by_model_and_limit_per_model(tmp_path, monkeypatch):
+    from planted.config import load_config
+    from planted.run import execute, plan_calls
+
+    cfg = load_config("configs/smoke.yaml")
+    spec = cfg.models[0]
+    cfg = cfg.model_copy(update={
+        "models": [spec.model_copy(update={"name": n}) for n in ("a", "b")],
+        "corpus_dir": str(tmp_path),
+        "generation": cfg.generation.model_copy(update={"group_by_model": True})})
+    calls = plan_calls(cfg)[3]
+    names = [c[0].name for c in calls]
+    assert names == sorted(names)  # all of model a, then all of model b
+    run_dir = execute(cfg, "configs/smoke.yaml", "trial", limit_per_model=3, progress=lambda *_: None)
+    got = [__import__("json").loads(x)["model"]["name"] for x in open(run_dir / "records.jsonl")]
+    assert got == ["a"] * 3 + ["b"] * 3

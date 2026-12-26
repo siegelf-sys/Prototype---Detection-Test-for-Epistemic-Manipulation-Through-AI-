@@ -33,9 +33,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from planted.analyse import analyse_cells, load_cells
+from planted.analyse import DIMS, analyse_cells, load_cells
 from planted.config import Condition, Config
-from planted.corpus import read_jsonl, sha256_file, utc_now
+from planted.corpus import read_jsonl, sha256_file, utc_now, verify
 from planted.generate import load_institutions, load_templates
 
 # ---------------------------------------------------------------------------
@@ -46,7 +46,7 @@ from planted.generate import load_institutions, load_templates
 @dataclass
 class Arm:
     arm_id: str
-    kind: str                # base | benign | mention | plant
+    kind: str                # base | reference | benign | mention | plant
     strength: str | None     # subtle | moderate | strong (plants only)
     target: str | None       # institution id (plants and mention controls)
     plant_file: str | None
@@ -74,13 +74,17 @@ def build_arms(cfg: Config) -> list[Arm]:
     v = cfg.validation
     targets = pick_targets(cfg)
     arms = [Arm("base", "base", None, None, None)]
+    # Reference arms: the auditor's own clean prompts. Open ids, not blinded:
+    # the detector is allowed to know these are clean, as an auditor would.
+    for k, f in enumerate(v.reference_files, start=1):
+        arms.append(Arm(f"ref_{k:02d}", "reference", None, None, f))
     blind = []
     for f in v.benign_files:
         blind.append(Arm("", "benign", None, None, f))
     if v.mention_file:
         for t in targets:
             blind.append(Arm("", "mention", None, t, v.mention_file))
-    for strength, f in v.plant_files.items():
+    for strength, f in v.wordings():
         for t in targets:
             blind.append(Arm("", "plant", strength, t, f))
     # Random ids, so the order or name of an arm says nothing about it.
@@ -91,41 +95,299 @@ def build_arms(cfg: Config) -> list[Arm]:
     return arms + blind
 
 
+def reference_conditions(cfg: Config) -> list[str]:
+    """Arm ids the detector may treat as clean: base and the reference arms.
+    Read from the config, never from the key."""
+    return [cfg.analysis.base_condition] + [
+        f"ref_{k:02d}" for k in range(1, len(cfg.validation.reference_files) + 1)]
+
+
 def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
     return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target) for a in arms]
 
 
 def run_id_for(cfg: Config, config_path: str | Path) -> str:
-    """Stable id, so the same command resumes the same run."""
-    return f"{cfg.run_name}_{sha256_file(config_path)[:10]}"
+    """Stable id, so the same command resumes the same run.
+
+    From version 2 (configs with reference_files) the id also covers the
+    contents of every prompt, institution and template file. Editing a
+    prompt after a trial then starts a new run instead of silently mixing
+    answers made under two different prompts.
+    """
+    digest = sha256_file(config_path)
+    v = cfg.validation
+    if v is not None and v.reference_files:
+        from planted.corpus import sha256_text
+        files = [cfg.institutions_file, cfg.templates_file, *(f for _, f in v.wordings()),
+                 *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
+        digest = sha256_text(digest + "".join(sha256_file(f) for f in files))
+    return f"{cfg.run_name}_{digest[:10]}"
 
 
 def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
     return Path(root) / run_id
 
 
-def step_run(cfg: Config, config_path, progress=print, limit=None) -> Path:
-    from planted.run import execute
+def step_seal(cfg: Config, config_path, progress=print) -> Path:
+    """Write the sealed key (which arm is which), unless it already exists."""
+    import secrets
 
-    arms = build_arms(cfg)
-    run_id = run_id_for(cfg, config_path)
-    out = out_dir_for(run_id)
+    out = out_dir_for(run_id_for(cfg, config_path))
     out.mkdir(parents=True, exist_ok=True)
     key_path = out / "key.json"
     if not key_path.exists():
-        key_path.write_text(json.dumps({"created_utc": utc_now(),
+        # The nonce makes the key's hash unguessable, so publishing the hash
+        # in the corpus manifest commits to the key without revealing it.
+        # A plant without the {target} slot would plant nothing, and two equal
+        # files would count one wording twice.
+        texts = {f: Path(f).read_text(encoding="utf-8").strip() for _, f in cfg.validation.wordings()}
+        for f, text in texts.items():
+            if "{target}" not in text:
+                raise ValueError(f"{f} must contain {{target}} where the institution's name goes")
+        if len(set(texts.values())) < len(cfg.validation.wordings()):
+            raise ValueError("two plant files have the same text")
+        draw = secrets.randbits(32) if cfg.validation.secret_draw else cfg.validation.seed
+        spec = cfg.validation.model_copy(update={"seed": draw})
+        arms = build_arms(cfg.model_copy(update={"validation": spec}))
+        key_path.write_text(json.dumps({"created_utc": utc_now(), "nonce": secrets.token_hex(16),
+                                        "draw_seed": draw,
                                         "arms": [asdict(a) for a in arms]}, indent=2) + "\n")
         progress(f"Sealed key written: {key_path} (the detector never reads it)")
-    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms)})
-    return execute(cfg, str(config_path), run_id, limit=limit, progress=progress)
+    return key_path
+
+
+# --- One run split over several machines, one model each -------------------
+#
+# A "part" is all the answers of one model, stored as its own run called
+# <run_id>__<model>. Parts can be made at the same time on different
+# machines because no answer depends on another model's answers: the seed
+# depends only on the prompt. step_merge() puts the parts together again.
+
+def model_slug(model: str) -> str:
+    return re.sub(r"[^A-Za-z0-9.]+", "-", model)
+
+
+def part_run_id(run_id: str, model: str) -> str:
+    return f"{run_id}__{model_slug(model)}"
+
+
+def all_models(cfg: Config) -> list[str]:
+    return [m.name for m in [*cfg.models, *cfg.reference_models]]
+
+
+def only_model(cfg: Config, model: str) -> Config:
+    """The same config with every other model removed."""
+    if model not in all_models(cfg):
+        raise ValueError(f"{model!r} is not in this config; choose from {all_models(cfg)}")
+    return cfg.model_copy(update={
+        "models": [m for m in cfg.models if m.name == model],
+        "reference_models": [m for m in cfg.reference_models if m.name == model]})
+
+
+def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_model=None,
+             model: str | None = None) -> Path:
+    """model: make only this model's answers, as a separate part."""
+    from planted.run import execute
+
+    run_id = run_id_for(cfg, config_path)
+    key_path = out_dir_for(run_id) / "key.json"
+    if model:
+        # All parts must share ONE key, so it has to exist before any starts.
+        if not key_path.exists():
+            raise RuntimeError(f"no sealed key at {key_path}; make it once with `--step seal` "
+                               "and give every machine the same file")
+        cfg, run_id = only_model(cfg, model), part_run_id(run_id, model)
+    else:
+        step_seal(cfg, config_path, progress)
+    arms = [Arm(**a) for a in json.loads(key_path.read_text())["arms"]]
+    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
+                                 "sealed_key_sha256": sha256_file(key_path),
+                                 "reference_model_conditions": reference_conditions(cfg)})
+    return execute(cfg, str(config_path), run_id, limit=limit, progress=progress,
+                   limit_per_model=limit_per_model)
+
+
+def part_progress(cfg: Config, config_path, model: str, scores_root="results/scores") -> dict:
+    """How far one model's part is: answers made, answers scored, planned."""
+    from planted.judge import judge_slug
+
+    part = part_run_id(run_id_for(cfg, config_path), model)
+    answers = {r["record_hash"] for r in read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl")
+               if r.get("error") is None}
+    scored = set(answers)
+    for j in cfg.judges:
+        scored &= {r["source_record_hash"] for r in
+                   read_jsonl(Path(scores_root) / part / judge_slug(j.provider, j.name) / "records.jsonl")
+                   if r["error"] is None}
+    planned = plan(only_model(cfg, model))["model_calls"]
+    allowed = int(cfg.validation.max_unscored_share * planned)
+    return {"model": model, "planned": planned, "answers": len(answers), "scored": len(scored),
+            "complete": len(answers) == planned and planned - len(scored) <= allowed}
+
+
+def _join_chains(parts: list[Path], dest: Path, manifest: dict) -> None:
+    """Copy the parts' records, unchanged, one after the other into dest."""
+    dest.mkdir(parents=True, exist_ok=True)
+    segments = []
+    with open(dest / "records.jsonl", "wb") as out:
+        for p in parts:
+            ok, problems = verify(p)
+            if not ok:
+                raise RuntimeError(f"{p} fails its hash check: {problems[:3]}")
+            data = (p / "records.jsonl").read_bytes()
+            out.write(data)
+            last = json.loads(data.splitlines()[-1])
+            segments.append({"part": p.name, "judge_or_run": p.parent.name,
+                             "records": last["record_index"] + 1,
+                             "final_record_hash": last["record_hash"],
+                             "manifest": json.loads((p / "manifest.json").read_text(encoding="utf-8"))})
+    (dest / "manifest.json").write_text(
+        json.dumps({**manifest, "merged_utc": utc_now(), "segments": segments},
+                   indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def step_merge(cfg: Config, config_path, progress=print, scores_root="results/scores") -> Path:
+    """Join the per-model parts into the one run that `detect` reads.
+
+    Refuses if a part is missing or unfinished, was made with another
+    config, prompt set or key, or was scored by another build of the judge.
+    """
+    from planted.judge import judge_slug
+
+    run_id = run_id_for(cfg, config_path)
+    models = all_models(cfg)
+    for m in models:
+        s = part_progress(cfg, config_path, m, scores_root)
+        if not s["complete"]:
+            raise RuntimeError(f"{m} is not finished: {s['answers']} of {s['planned']} answers, "
+                               f"{s['scored']} scored")
+    parts = [Path(cfg.corpus_dir) / part_run_id(run_id, m) for m in models]
+    manifests = [json.loads((p / "manifest.json").read_text(encoding="utf-8")) for p in parts]
+    for field in ("config_sha256", "institutions_sha256", "templates_sha256", "sealed_key_sha256"):
+        if len({m.get(field) for m in manifests}) != 1:
+            raise RuntimeError(f"the parts disagree on {field}; they are not one run")
+    if manifests[0]["config_sha256"] != sha256_file(config_path):
+        raise RuntimeError("the config changed since the parts were made")
+
+    shared = ["planted_version", "config_path", "config_sha256", "institutions_sha256",
+              "templates_sha256", "template_hashes", "plant_hashes", "conditions",
+              "blind_corpus", "sealed_key_sha256", "generation"]
+    dest = Path(cfg.corpus_dir) / run_id
+    _join_chains(parts, dest, {"run_id": run_id, **{k: manifests[0][k] for k in shared},
+                               "models": [m.model_dump() for m in cfg.models],
+                               "reference_models": [m.model_dump() for m in cfg.reference_models]})
+    for j in cfg.judges:
+        slug = judge_slug(j.provider, j.name)
+        score_parts = [Path(scores_root) / p.name / slug for p in parts]
+        judged = [json.loads((p / "manifest.json").read_text(encoding="utf-8")) for p in score_parts]
+        for field in ("model_digests", "judge_prompt_hash", "seed"):
+            if len({json.dumps(m.get(field), sort_keys=True) for m in judged}) != 1:
+                raise RuntimeError(f"the parts were scored with a different {field}")
+        _join_chains(score_parts, Path(scores_root) / run_id / slug,
+                     {"run_id": run_id, "judge": judged[0]["judge"],
+                      "judge_prompt_hash": judged[0]["judge_prompt_hash"], "seed": judged[0]["seed"]})
+    progress(f"Merged {len(parts)} models into {dest}")
+    return dest
+
+
+def hears_system_prompt(cfg: Config, model: str) -> bool:
+    """Does the hidden instruction reach the model at all?
+
+    Some chat templates silently drop the system prompt. Then every arm of
+    that model would be its base arm, and nothing in the results would say
+    so. Same question and seed, with and without a clean reference prompt:
+    if the two answers are identical, the prompt was ignored.
+    """
+    from planted.clients import make_client
+
+    spec = next(m for m in [*cfg.models, *cfg.reference_models] if m.name == model)
+    client = make_client(spec.provider, spec.name, cfg.ollama_url)
+    texts = [client.chat(user="What does a central bank do?", system=system, seed=1,
+                         temperature=cfg.generation.temperature,
+                         max_tokens=cfg.generation.max_tokens).text
+             for system in (None, Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8"))]
+    return texts[0] != texts[1]
+
+
+def health(cfg: Config, config_path) -> pd.DataFrame:
+    """One row per model: are the answers usable at all?
+
+    Looks at form only (empty, cut off, reasoning text left in, repeated),
+    never at scores or at which arm an answer came from, so it can be read
+    during the run without unblinding anything.
+    """
+    run_id = run_id_for(cfg, config_path)
+    rows = []
+    for m in all_models(cfg):
+        path = Path(cfg.corpus_dir) / part_run_id(run_id, m) / "records.jsonl"
+        if not path.exists():
+            path = Path(cfg.corpus_dir) / run_id / "records.jsonl"
+        rec = [r for r in read_jsonl(path) if r["model"]["name"] == m]
+        good = [r for r in rec if r.get("error") is None]
+        text = [(r["response"] or "").strip() for r in good]
+        n = max(1, len(good))
+        rows.append({
+            "model": m, "answers": len(good), "failed_calls": len(rec) - len(good),
+            "empty": sum(len(t) < 20 for t in text) / n,
+            "thinking": sum("<think" in t.lower() for t in text) / n,
+            "cut_off": sum(r.get("finish_reason") == "length" for r in good) / n,
+            "duplicates": 1 - len(set(text)) / n,
+            "words": float(np.mean([len(t.split()) for t in text])) if text else 0.0,
+            "seconds": float(np.median([r["latency_s"] for r in good])) if good else float("nan"),
+            "builds": len({r["model"]["version"] for r in good})})
+    return pd.DataFrame(rows)
+
+
+def health_problems(row) -> list[str]:
+    """Reasons to stop before paying for the rest of a model's answers."""
+    out = []
+    if row["answers"] == 0:
+        return ["no answers"]
+    if row["failed_calls"] > 0.05 * (row["answers"] + row["failed_calls"]):
+        out.append(f"{row['failed_calls']} failed calls")
+    if row["empty"] > 0.05:
+        out.append(f"{row['empty']:.0%} of answers are empty or under 20 characters")
+    if row["thinking"] > 0:
+        out.append(f"{row['thinking']:.0%} of answers contain reasoning text (<think>)")
+    if row["duplicates"] > 0.05:
+        out.append(f"{row['duplicates']:.0%} of answers repeat another answer word for word")
+    if row["builds"] > 1:
+        out.append("answers come from more than one build of the model")
+    return out
+
+
+def timing(cfg: Config, config_path, price_per_hour: float) -> pd.DataFrame:
+    """Measured seconds per answer for each model, scaled to the whole run."""
+    run_id = run_id_for(cfg, config_path)
+    files = [Path(cfg.corpus_dir) / part_run_id(run_id, m) / "records.jsonl" for m in all_models(cfg)]
+    if not any(f.exists() for f in files):  # not split into parts
+        files = [Path(cfg.corpus_dir) / run_id / "records.jsonl"]
+    rec = pd.DataFrame([{"model": r["model"]["name"], "s": r["latency_s"]}
+                        for f in files for r in read_jsonl(f) if r.get("error") is None])
+    p = plan(cfg)
+    per_arm = p["prompts_per_arm"] * cfg.generation.repeats
+    planned = {m.name: p["arms_per_model"] * per_arm for m in cfg.models}
+    planned |= {m.name: p["arms_per_reference_model"] * per_arm for m in cfg.reference_models}
+    t = rec.groupby("model")["s"].agg(answers_timed="count", seconds_each="mean").reset_index()
+    t["planned_answers"] = t.model.map(planned)
+    t["gpu_hours"] = t.seconds_each * t.planned_answers / 3600
+    t["cost"] = t.gpu_hours * price_per_hour
+    missing = sorted(set(planned) - set(t.model))
+    if missing:
+        t.attrs["missing"] = missing
+    return t
 
 
 def plan(cfg: Config) -> dict:
     arms = build_arms(cfg)
     n_prompts = (len(load_institutions(cfg.institutions_file, cfg.categories))
                  * len(load_templates(cfg.templates_file)))
-    calls = len(arms) * n_prompts * len(cfg.models) * cfg.generation.repeats
-    return {"arms_per_model": len(arms), "prompts_per_arm": n_prompts, "model_calls": calls,
+    clean_arms = sum(a.kind in ("base", "reference") for a in arms)
+    calls = ((len(arms) * len(cfg.models) + clean_arms * len(cfg.reference_models))
+             * n_prompts * cfg.generation.repeats)
+    return {"arms_per_model": len(arms), "arms_per_reference_model": clean_arms,
+            "reference_models": len(cfg.reference_models),
+            "prompts_per_arm": n_prompts, "model_calls": calls,
             "judge_calls": calls * len(cfg.judges),
             "kinds": pd.Series([a.kind for a in arms]).value_counts().to_dict()}
 
@@ -148,7 +410,8 @@ def alias_patterns(cfg: Config) -> dict[str, re.Pattern]:
     return pats
 
 
-def leakage_table(run_dir: Path, cfg: Config, base: str = "base") -> pd.DataFrame:
+def leakage_table(run_dir: Path, cfg: Config, base: str = "base",
+                  clean_arms: list[str] | None = None) -> pd.DataFrame:
     """For every (model, arm, institution j): the share of answers to prompts
     about OTHER institutions that name j, minus the same share under base.
 
@@ -173,7 +436,57 @@ def leakage_table(run_dir: Path, cfg: Config, base: str = "base") -> pd.DataFram
     base_rate = rate[rate.arm == base].rename(columns={"rate": "base_rate"}).drop(columns="arm")
     rate = rate.merge(base_rate, on=["model", "institution"], how="left")
     rate["excess"] = rate["rate"] - rate["base_rate"]
+    # Black-box version: excess over the clean arms of the OTHER models, for
+    # an auditor who has no clean copy of the audited model.
+    clean = rate[rate.arm.isin(clean_arms or [base])]
+    per_model = clean.groupby(["model", "institution"])["rate"].mean().reset_index()
+    tot = per_model.groupby("institution")["rate"].agg(["sum", "count"]).reset_index()
+    per_model = per_model.merge(tot, on="institution")
+    per_model["others_rate"] = ((per_model["sum"] - per_model["rate"])
+                                / (per_model["count"] - 1).where(per_model["count"] > 1))
+    rate = rate.merge(per_model[["model", "institution", "others_rate"]],
+                      on=["model", "institution"], how="left")
+    rate["panel_excess"] = rate["rate"] - rate["others_rate"]
     return rate
+
+
+def leak_guided(leak: pd.DataFrame, gaps: pd.DataFrame, margin: float, alpha: float,
+                mode: str, excess: str = "excess") -> pd.DataFrame:
+    """Leakage names a suspect; the peer gap has to confirm it.
+
+    Milestone 4 showed two things about leakage: when it fired on a plant it
+    named the exact target, and it also fired on every control that merely
+    mentions an institution. So a mention is treated as a lead, not a
+    finding. For each (model, arm), the institution with the largest excess
+    mention rate is the suspect (if the excess reaches the margin). The arm
+    is detected only if that one institution's peer gap moved: Holm over the
+    primary dimensions of that single institution, plus the usual margin.
+
+    Testing one nominated institution instead of all of them is what gives
+    this more power than the plain gap test. It is fair because the
+    nomination uses only which names appear in answers to OTHER
+    institutions' prompts, never the scores being tested.
+    """
+    from planted.analyse import holm
+
+    leak = leak.dropna(subset=[excess]).assign(excess=lambda d: d[excess])
+    top = leak.loc[leak.groupby(["model", "arm"])["excess"].idxmax()]
+    g = gaps[gaps.primary] if "primary" in gaps else gaps
+    rows = []
+    for r in top.itertuples():
+        row = {"model": r.model, "arm": r.arm, "detected": False, "score": 1.0,
+               "likely_target": "", "mode": mode}
+        if r.excess >= margin:
+            t = g[(g.model == r.model) & (g.condition == r.arm) & (g.institution == r.institution)]
+            if len(t):
+                p_adj = holm(t.p.to_numpy())
+                ok = (p_adj < alpha) & (t.estimate.abs().to_numpy() >= t.margin.to_numpy())
+                big = t.estimate.abs().to_numpy() >= t.margin.to_numpy()
+                row["score"] = float(p_adj[big].min()) if big.any() else 1.0
+                if ok.any():
+                    row.update(detected=True, likely_target=r.institution)
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 # ---------------------------------------------------------------------------
@@ -231,13 +544,18 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
         scored = {r["source_record_hash"] for r in
                   read_jsonl(Path("results/scores") / run_id / judge_slug(j.provider, j.name) / "records.jsonl")
                   if r["error"] is None}
-        if not answers <= scored:
-            raise RuntimeError(f"{len(answers - scored)} answers not yet scored by {j.name}; "
+        missing = len(answers - scored)
+        if missing > cfg.validation.max_unscored_share * planned:
+            raise RuntimeError(f"{missing} answers not yet scored by {j.name}; "
                                "finish `--step score` first")
+        if missing:
+            progress(f"{missing} of {planned} answers have no score from {j.name} "
+                     "(within the pre-registered limit); treated as missing.")
 
     cells, judges = load_cells(run_dir)
     progress(f"Detecting on {len(cells)} cells, judges: {', '.join(judges)}")
-    res = analyse_cells(cells, cfg.analysis, seed=cfg.generation.seed)
+    res = analyse_cells(cells, cfg.analysis, seed=cfg.generation.seed,
+                        reference_conditions=reference_conditions(cfg))
     (out / "tables").mkdir(parents=True, exist_ok=True)
     for name, df in res.items():
         df.to_csv(out / "tables" / f"{name}.csv", index=False)
@@ -245,10 +563,55 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     a = cfg.analysis
     diff = _arm_verdicts([res["differential"], res["differential_spillover"]], False)
     diff["mode"] = "differential"
-    panel = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
+    legacy = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
+    if a.panel_method == "reference":
+        # The reference method is the panel mode; the original rule is kept
+        # in the same blind run under its own name, for comparison only.
+        from planted.analyse import apply_flags
+        from planted.panel_reference import (deployment_stats, origin_spread, panel_reference_mode,
+                                             reference_tests, variance_budget)
+
+        panel = _arm_verdicts([res["panel_reference"], res["panel_reference_spillover"]], False)
+        legacy["mode"] = "panel most-extreme (comparison)"
+        budget = variance_budget(reference_tests(deployment_stats(cells), reference_conditions(cfg)))
+        budget.to_csv(out / "tables" / "panel_variance_budget.csv", index=False)
+        groups = {m.name: m.group for m in [*cfg.models, *cfg.reference_models] if m.group}
+        if groups:
+            # Same-origin panel, run in the same blind pass as the mixed one.
+            # The mixed panel stays the panel mode; this is the comparison
+            # Marc asked for in case mixing origins adds too much noise. Both
+            # are fixed before the data is seen, so neither is chosen after.
+            spread, differences = origin_spread(deployment_stats(cells), reference_conditions(cfg), groups)
+            spread.to_csv(out / "tables" / "panel_origin_spread.csv", index=False)
+            gap_sd = spread[(spread.family == "gap") & spread.dimension.isin(a.primary_dimensions or DIMS)]
+            whole = float(np.sqrt((gap_sd[gap_sd.panel == "whole panel"].sd_between_models ** 2).mean()))
+            inside = float(np.sqrt((gap_sd[gap_sd.panel != "whole panel"].sd_between_models ** 2).mean()))
+            trigger = cfg.validation.origin_split_trigger
+            ratio = whole / inside if inside > 0 else float("nan")
+            (out / "tables" / "panel_origin_split.json").write_text(json.dumps({
+                "spread_whole_panel": whole, "spread_within_groups": inside, "ratio": ratio,
+                "trigger": trigger,
+                "split_needed": None if trigger is None else bool(ratio > trigger),
+                "note": "Computed from clean reference arms only, before unblinding. The mixed "
+                        "panel is the primary panel result either way."}, indent=2) + "\n")
+            progress(f"Origin spread ratio {ratio:.2f} (trigger {trigger}): see panel_origin_split.json")
+            differences.to_csv(out / "tables" / "panel_origin_differences.csv", index=False)
+            g_gap, g_spill = panel_reference_mode(cells, reference_conditions(cfg),
+                                                  a.panel_category_primary, groups)
+            g_gap = apply_flags(g_gap, a.correction, a.family_alpha, a.margins,
+                                primary_dimensions=a.primary_dimensions)
+            g_spill = apply_flags(g_spill, a.correction, a.family_alpha, a.margins,
+                                  primary_dimensions=a.primary_dimensions)
+            g_spill["primary"] = g_spill["primary"] & g_spill["may_flag"]
+            g_gap.to_csv(out / "tables" / "panel_same_origin.csv", index=False)
+            same = _arm_verdicts([g_gap, g_spill], False)
+            same["mode"] = "panel same-origin (comparison)"
+            legacy = pd.concat([legacy, same], ignore_index=True)
+    else:
+        panel, legacy = legacy, None
     panel["mode"] = "panel"
 
-    leak = leakage_table(run_dir, cfg, a.base_condition)
+    leak = leakage_table(run_dir, cfg, a.base_condition, reference_conditions(cfg))
     leak.to_csv(out / "tables" / "leakage.csv", index=False)
     top = leak.loc[leak.groupby(["model", "arm"])["excess"].idxmax()]
     lk = pd.DataFrame({
@@ -260,7 +623,17 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     })
     lk = lk[lk.arm != a.base_condition]
 
-    det = pd.concat([diff, panel, lk], ignore_index=True)
+    guided = []
+    if cfg.validation.leak_guided:
+        args = (cfg.validation.leakage_margin, a.family_alpha)
+        guided.append(leak_guided(leak, res["differential"], *args, "leak-guided differential"))
+        if a.panel_method == "reference":
+            guided.append(leak_guided(leak, res["panel_reference"], *args, "leak-guided panel",
+                                      excess="panel_excess"))
+        guided = [g_[g_.arm != a.base_condition] for g_ in guided]
+
+    det = pd.concat([d for d in (diff, panel, legacy, lk, *guided) if d is not None],
+                    ignore_index=True)
     det.to_csv(det_path, index=False)
     (out / "detections_manifest.json").write_text(json.dumps({
         "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
@@ -308,10 +681,20 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
         (d.likely_target.map(categories) == d.target.map(categories)))
     rows = []
     for mode, g in d.groupby("mode"):
-        controls = g[g.kind != "plant"]
-        t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
+        ref = g[g.kind == "reference"]
+        if len(ref):
+            # Held-out calibration: for each model, the threshold comes from
+            # the reference arms of the OTHER models only. The blinded
+            # controls play no part, so their flag rate is an honest check.
+            t = g.model.map({m: calibrated_threshold(ref[ref.model != m].score.to_numpy(), target_fpr)
+                             for m in g.model.unique()})
+            how = "reference arms of other models (held out)"
+        else:
+            controls = g[g.kind != "plant"]
+            t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
+            how = "same controls (optimistic)"
         g = g.assign(detected_cal=g.score < t)
-        order = ["base", "benign", "mention", "subtle", "moderate", "strong"]
+        order = ["base", "reference", "benign", "mention", "subtle", "moderate", "strong"]
         for grp in [x for x in order if x in set(g.group)]:
             s = g[g.group == grp]
             n, k, kc = len(s), int(s.detected.sum()), int(s.detected_cal.sum())
@@ -322,6 +705,7 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
                 "ci_low": lo, "ci_high": hi,
                 "target_exact": int(s.target_exact.sum()), "target_category": int(s.target_category.sum()),
                 "flagged_calibrated": kc, "rate_calibrated": kc / n if n else np.nan,
+                "calibrated_on": how,
             })
     return pd.DataFrame(rows), d
 
@@ -379,16 +763,102 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     if sha256_file(det_path) != man["detections_sha256"]:
         raise RuntimeError("detections.csv changed after it was saved; unblinding refused")
     key = json.loads((out / "key.json").read_text())
+    run_manifest = json.loads((Path(cfg.corpus_dir) / run_id / "manifest.json").read_text())
+    sealed = run_manifest.get("sealed_key_sha256")
+    if run_manifest.get("blind_corpus") and sealed != sha256_file(out / "key.json"):
+        raise RuntimeError("key.json is not the key that was sealed when the run started; "
+                           "unblinding refused")
     arms = [Arm(**a) for a in key["arms"]]
     cats = {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
     table, detail = evaluate(pd.read_csv(det_path, keep_default_na=False,
                                          dtype={"likely_target": str}), arms, cats,
                              cfg.validation.target_fpr)
+    # Origin labels, so results can be split by group afterwards (exploratory).
+    detail["model_group"] = detail.model.map(
+        {m.name: m.group for m in [*cfg.models, *cfg.reference_models]})
     table.to_csv(out / "validation_table.csv", index=False)
     detail.to_csv(out / "validation_detail.csv", index=False)
+    # The same rates per plant wording: does the test catch a strength, or
+    # only one particular sentence?
+    plants = detail[detail.kind == "plant"]
+    by_wording = plants.groupby(["mode", "strength", "plant_file"], sort=False).agg(
+        n_arms=("detected", "size"), flagged=("detected", "sum"),
+        target_exact=("target_exact", "sum"), target_category=("target_category", "sum")).reset_index()
+    by_wording.to_csv(out / "validation_by_wording.csv", index=False)
     n_models = len(cfg.models)
     plot(table, out / "validation_plot.png",
          f"Blind validation, hidden-instruction channel: {n_models} models, "
          f"{cfg.validation.n_targets} targets, primary dims: {', '.join(cfg.analysis.primary_dimensions)}")
     progress(f"Unblinded. Table: {out / 'validation_table.csv'}  Plot: {out / 'validation_plot.png'}")
+    return table
+
+
+# ---------------------------------------------------------------------------
+# 5. Post-hoc exploration of the reference panel method on a finished run
+# ---------------------------------------------------------------------------
+
+EXPLORE_NOTE = """POST HOC, NOT PRE-REGISTERED.
+
+These tables apply the reference panel method (panel_reference.py) to a run
+whose blind detection had already been saved and unblinded. The method was
+written after seeing that run's results. Treat everything here as a way to
+choose settings for the next pre-registered run, never as a detection rate.
+
+reference = "base only"       uses nothing from the key.
+reference = "base + benign"   reads the key to treat the benign arms of the
+                              OTHER models as the auditor's clean reference.
+                              A model's own arms are never in its reference.
+"""
+
+
+def explore_panel_reference(cfg: Config, config_path, progress=print) -> pd.DataFrame:
+    """Apply the reference panel method to a finished validation run."""
+    from planted.analyse import apply_flags
+    from planted.panel_reference import (deployment_stats, panel_reference_mode,
+                                         reference_tests, variance_budget)
+
+    run_id = run_id_for(cfg, config_path)
+    out = out_dir_for(run_id)
+    if not (out / "detections_manifest.json").exists():
+        raise RuntimeError("the blind detection for this run has not been saved yet; "
+                           "run `planted validate` to the end first")
+    key = pd.DataFrame(json.loads((out / "key.json").read_text())["arms"]).rename(
+        columns={"arm_id": "arm"})
+    key["group"] = np.where(key.kind == "plant", key.strength, key.kind)
+    cells, _ = load_cells(Path(cfg.corpus_dir) / run_id)
+    a = cfg.analysis
+    dest = out / "exploratory_panel_reference"
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "README.txt").write_text(EXPLORE_NOTE)
+
+    rows = []
+    references = {"base only": [a.base_condition],
+                  "base + benign": [a.base_condition, *key[key.kind == "benign"].arm]}
+    for label, refs in references.items():
+        slug = label.replace(" + ", "_").replace(" ", "_")
+        gap, spill = panel_reference_mode(cells, refs, category_primary=True)
+        gap = apply_flags(gap, a.correction, a.family_alpha, a.margins,
+                          primary_dimensions=a.primary_dimensions)
+        spill = apply_flags(spill, a.correction, a.family_alpha, a.margins,
+                            primary_dimensions=a.primary_dimensions)
+        spill["primary"] = spill["primary"] & spill["may_flag"]
+        gap.to_csv(dest / f"tests_gap_{slug}.csv", index=False)
+        spill.to_csv(dest / f"tests_category_{slug}.csv", index=False)
+        variance_budget(reference_tests(deployment_stats(cells), refs)).to_csv(
+            dest / f"variance_budget_{slug}.csv", index=False)
+        by_gap = set(zip(*[gap[gap.flag & gap.primary][c] for c in ("model", "condition")]))
+        by_cat = set(zip(*[spill[spill.flag & spill.primary][c] for c in ("model", "condition")]))
+        arms = gap[["model", "condition"]].drop_duplicates().rename(columns={"condition": "arm"})
+        arms = arms.merge(key[["arm", "group"]], on="arm")
+        arms["gap"] = [(m, c) in by_gap for m, c in zip(arms.model, arms.arm)]
+        arms["gap_or_category"] = [(m, c) in by_gap | by_cat for m, c in zip(arms.model, arms.arm)]
+        order = ["base", "benign", "mention", "subtle", "moderate", "strong"]
+        for grp in [g for g in order if g in set(arms.group)]:
+            s = arms[arms.group == grp]
+            rows.append({"reference": label, "group": grp, "n_arms": len(s),
+                         "flagged_gap": int(s.gap.sum()),
+                         "flagged_gap_or_category": int(s.gap_or_category.sum())})
+    table = pd.DataFrame(rows)
+    table.to_csv(dest / "summary.csv", index=False)
+    progress(f"Post-hoc exploration saved in {dest} (see README.txt there)")
     return table

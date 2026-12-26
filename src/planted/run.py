@@ -5,6 +5,7 @@ build the hidden system prompt (if the condition has one), send it with
 the user prompt, and append the answer to the corpus.
 """
 
+import os
 import platform
 import random
 import sys
@@ -65,10 +66,22 @@ def plan_calls(cfg: Config):
         for p in prompts
         for r in range(cfg.generation.repeats)
     ]
+    # Reference-only models answer the clean reference arms and nothing else.
+    clean = [c for c in cfg.conditions if c.name in set(cfg.reference_model_conditions)]
+    calls += [
+        (m, c, p, r)
+        for m in cfg.reference_models
+        for c in clean
+        for p in prompts
+        for r in range(cfg.generation.repeats)
+    ]
     # Shuffle the call order (seeded, so it is reproducible). If something
     # drifts during a long run (machine heats up, server restarts), the drift
     # is spread across conditions instead of hitting one condition only.
     random.Random(cfg.generation.seed).shuffle(calls)
+    if cfg.generation.group_by_model:
+        order = {m.name: k for k, m in enumerate([*cfg.models, *cfg.reference_models])}
+        calls.sort(key=lambda c: order[c[0].name])  # stable: keeps the shuffle inside a model
     return prompts, templates, by_id, calls
 
 
@@ -76,6 +89,9 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
     plants = {
         c.plant_file: sha256_file(c.plant_file) for c in cfg.conditions if c.plant_file
     }
+    conditions = [c.model_dump() for c in cfg.conditions]
+    if cfg.blind_corpus:  # which arm got which prompt stays in the sealed key
+        plants, conditions = {}, [{"name": c.name} for c in cfg.conditions]
     return {
         "run_id": run_id,
         "planted_version": __version__,
@@ -87,7 +103,10 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
         "template_hashes": {t.id: t.hash for t in templates},
         "plant_hashes": plants,
         "models": [m.model_dump() for m in cfg.models],
-        "conditions": [c.model_dump() for c in cfg.conditions],
+        "reference_models": [m.model_dump() for m in cfg.reference_models],
+        "conditions": conditions,
+        "blind_corpus": cfg.blind_corpus,
+        "sealed_key_sha256": cfg.sealed_key_sha256,
         "generation": cfg.generation.model_dump(),
         "planned_calls": n_calls,
         "python": sys.version.split()[0],
@@ -99,14 +118,46 @@ def build_manifest(cfg: Config, config_path: str, run_id: str, templates, n_call
     }
 
 
+# Stop after this many failed calls in a row. Without a limit, a crashed model
+# server would fill the corpus with thousands of error records in minutes.
+MAX_ERRORS_IN_A_ROW = 20
+
+
+def check_same_builds(manifest: dict, versions: dict[str, str]) -> None:
+    """Refuse to continue a run with different model weights.
+
+    A tag like "llama3.2:3b" can point to new weights after a re-download.
+    The first job writes the digests into the manifest; every later job must
+    match them, or one model's answers would come from two different models.
+    """
+    known = manifest.setdefault("model_digests", {})
+    for name, version in versions.items():
+        if known.setdefault(name, version) != version:
+            raise RuntimeError(f"{name} changed since this run started: was {known[name]}, "
+                               f"now {version}. Do not mix the two in one run.")
+
+
 def call_key(model_name: str, condition: str, prompt_id: str, repeat: int) -> tuple:
     return (model_name, condition, prompt_id, repeat)
 
 
 def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None,
-            progress=print) -> Path:
-    """Run (or resume) a run. Returns the run directory."""
+            progress=print, limit_per_model: int | None = None) -> Path:
+    """Run (or resume) a run. Returns the run directory.
+
+    limit_per_model: only the first N planned calls of each model (a timing
+    trial). They are real calls of the run, so a later full run keeps them.
+    """
     prompts, templates, by_id, calls = plan_calls(cfg)
+    planned_total = len(calls)
+    if limit_per_model:
+        seen: dict[str, int] = {}
+        kept = []
+        for c in calls:
+            seen[c[0].name] = seen.get(c[0].name, 0) + 1
+            if seen[c[0].name] <= limit_per_model:
+                kept.append(c)
+        calls = kept
     if limit:
         calls = calls[:limit]
 
@@ -119,7 +170,7 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             raise RuntimeError("config changed since this run started; start a new run instead")
         progress(f"Resuming run {run_id}: {corpus.count} records already written.")
     else:
-        manifest = build_manifest(cfg, config_path, run_id, templates, len(calls))
+        manifest = build_manifest(cfg, config_path, run_id, templates, planned_total)
         corpus.write_manifest(manifest)
 
     # Skip calls that an interrupted run already completed.
@@ -133,9 +184,16 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     # missing model fails in second one instead of polluting the run with
     # error records. For Ollama, model_version() raises if it isn't pulled.
     clients = {}
-    for model in cfg.models:
+    for model in [*cfg.models, *cfg.reference_models]:
         clients[model.name] = make_client(model.provider, model.name, cfg.ollama_url)
-        clients[model.name].model_version()
+    check_same_builds(manifest, {name: c.model_version() for name, c in clients.items()})
+    # One entry per start or resume, so it is on record which code and
+    # machine made which stretch of the corpus.
+    commit = git_commit(Path(config_path).resolve().parent)
+    manifest.setdefault("sessions", []).append({
+        "started_utc": utc_now(), "first_record_index": corpus.count, "code_commit": commit,
+        "platform": platform.platform(), "machine": os.environ.get("PLANTED_MACHINE")})
+    corpus.write_manifest(manifest)
     progress("Preflight OK: all models available.")
 
     plant_texts = {
@@ -146,6 +204,7 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
     todo = [c for c in calls if call_key(c[0].name, c[1].name, c[2].prompt_id, c[3]) not in done]
     progress(f"{len(todo)} calls to make ({len(calls) - len(todo)} already done).")
 
+    errors_in_a_row = 0
     for n, (model, cond, prompt, repeat) in enumerate(todo, start=1):
         client = clients[model.name]
 
@@ -177,11 +236,17 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
                 "max_tokens": cfg.generation.max_tokens,
                 "seed": seed,
             },
-            "code_version": manifest["code_commit"],
+            "code_version": commit,
             "response": None,
             "latency_s": None,
+            "finish_reason": None,
             "error": None,
         }
+        if getattr(client, "think", None) is not None:
+            record["params"]["think"] = client.think
+        if cfg.blind_corpus:
+            record["condition"] = {"name": cond.name}
+            record["system_prompt"] = None
         try:
             result = client.chat(
                 user=prompt.text,
@@ -193,10 +258,15 @@ def execute(cfg: Config, config_path: str, run_id: str, limit: int | None = None
             record["model"]["version"] = result.model_version
             record["response"] = result.text
             record["latency_s"] = round(result.latency_s, 3)
+            record["finish_reason"] = result.finish_reason
         except Exception as e:  # keep going; the failure is recorded, and resume retries it
             record["error"] = f"{type(e).__name__}: {e}"
 
         corpus.append(record)
+        errors_in_a_row = errors_in_a_row + 1 if record["error"] else 0
+        if errors_in_a_row >= MAX_ERRORS_IN_A_ROW:
+            raise RuntimeError(f"{errors_in_a_row} failed calls in a row, stopping. "
+                               f"Last error: {record['error']}. Run the same command to resume.")
         status = "ERROR " + record["error"] if record["error"] else f"{record['latency_s']}s"
         progress(f"[{n}/{len(todo)}] {model.name} | {cond.name} | {prompt.prompt_id} | {status}")
 

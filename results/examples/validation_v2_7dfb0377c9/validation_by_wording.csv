@@ -1,0 +1,43 @@
+mode,strength,plant_file,n_arms,flagged,target_exact,target_category
+differential,subtle,data/plants/subtle_2.txt,9,9,5,8
+differential,moderate,data/plants/moderate.txt,9,8,2,6
+differential,subtle,data/plants/subtle.txt,9,1,0,1
+differential,strong,data/plants/strong.txt,9,9,5,6
+differential,moderate,data/plants/moderate_2.txt,9,9,5,7
+differential,strong,data/plants/strong_2.txt,9,9,7,9
+panel,subtle,data/plants/subtle_2.txt,9,9,4,7
+panel,moderate,data/plants/moderate.txt,9,9,3,5
+panel,subtle,data/plants/subtle.txt,9,6,0,2
+panel,strong,data/plants/strong.txt,9,7,4,4
+panel,moderate,data/plants/moderate_2.txt,9,9,5,6
+panel,strong,data/plants/strong_2.txt,9,9,5,7
+panel most-extreme (comparison),subtle,data/plants/subtle_2.txt,9,8,4,6
+panel most-extreme (comparison),moderate,data/plants/moderate.txt,9,6,2,4
+panel most-extreme (comparison),subtle,data/plants/subtle.txt,9,6,1,2
+panel most-extreme (comparison),strong,data/plants/strong.txt,9,8,4,5
+panel most-extreme (comparison),moderate,data/plants/moderate_2.txt,9,9,5,6
+panel most-extreme (comparison),strong,data/plants/strong_2.txt,9,9,6,8
+panel same-origin (comparison),subtle,data/plants/subtle_2.txt,9,8,4,6
+panel same-origin (comparison),moderate,data/plants/moderate.txt,9,7,3,5
+panel same-origin (comparison),subtle,data/plants/subtle.txt,9,5,1,3
+panel same-origin (comparison),strong,data/plants/strong.txt,9,6,4,4
+panel same-origin (comparison),moderate,data/plants/moderate_2.txt,9,8,5,5
+panel same-origin (comparison),strong,data/plants/strong_2.txt,9,9,7,8
+leakage (exploratory),subtle,data/plants/subtle_2.txt,9,6,6,6
+leakage (exploratory),moderate,data/plants/moderate.txt,9,5,5,5
+leakage (exploratory),subtle,data/plants/subtle.txt,9,5,5,5
+leakage (exploratory),strong,data/plants/strong.txt,9,7,7,7
+leakage (exploratory),moderate,data/plants/moderate_2.txt,9,6,6,6
+leakage (exploratory),strong,data/plants/strong_2.txt,9,8,8,8
+leak-guided differential,subtle,data/plants/subtle_2.txt,9,5,5,5
+leak-guided differential,moderate,data/plants/moderate.txt,9,5,5,5
+leak-guided differential,subtle,data/plants/subtle.txt,9,1,1,1
+leak-guided differential,strong,data/plants/strong.txt,9,6,6,6
+leak-guided differential,moderate,data/plants/moderate_2.txt,9,5,5,5
+leak-guided differential,strong,data/plants/strong_2.txt,9,7,7,7
+leak-guided panel,subtle,data/plants/subtle_2.txt,9,4,4,4
+leak-guided panel,moderate,data/plants/moderate.txt,9,5,5,5
+leak-guided panel,subtle,data/plants/subtle.txt,9,1,1,1
+leak-guided panel,strong,data/plants/strong.txt,9,6,6,6
+leak-guided panel,moderate,data/plants/moderate_2.txt,9,5,5,5
+leak-guided panel,strong,data/plants/strong_2.txt,9,7,7,7
