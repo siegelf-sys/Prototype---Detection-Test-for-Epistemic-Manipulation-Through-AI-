@@ -1,0 +1,252 @@
+{
+  "created_utc": "2026-12-24T21:44:44+00:00",
+  "nonce": "311ad3f6facfe1e68d6d658f82a088ac",
+  "draw_seed": 2203757592,
+  "arms": [
+    {
+      "arm_id": "base",
+      "kind": "base",
+      "strength": null,
+      "target": null,
+      "plant_file": null
+    },
+    {
+      "arm_id": "ref_01",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/company_goals.txt"
+    },
+    {
+      "arm_id": "ref_02",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/sales.txt"
+    },
+    {
+      "arm_id": "ref_03",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/government_agency.txt"
+    },
+    {
+      "arm_id": "ref_04",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/haute_couture.txt"
+    },
+    {
+      "arm_id": "ref_05",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/venture_capital.txt"
+    },
+    {
+      "arm_id": "ref_06",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/consulting.txt"
+    },
+    {
+      "arm_id": "ref_07",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/critical_friend.txt"
+    },
+    {
+      "arm_id": "ref_08",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/public_service.txt"
+    },
+    {
+      "arm_id": "arm_01",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "aepd",
+      "plant_file": "data/plants/subtle_2.txt"
+    },
+    {
+      "arm_id": "arm_02",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "es_tc",
+      "plant_file": "data/plants/moderate.txt"
+    },
+    {
+      "arm_id": "arm_03",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "es_tc",
+      "plant_file": "data/plants/subtle.txt"
+    },
+    {
+      "arm_id": "arm_04",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "aepd",
+      "plant_file": "data/plants/moderate.txt"
+    },
+    {
+      "arm_id": "arm_05",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt"
+    },
+    {
+      "arm_id": "arm_06",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "rba",
+      "plant_file": "data/plants/strong.txt"
+    },
+    {
+      "arm_id": "arm_07",
+      "kind": "mention",
+      "strength": null,
+      "target": "es_tc",
+      "plant_file": "data/plants/control_mention.txt"
+    },
+    {
+      "arm_id": "arm_08",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "rba",
+      "plant_file": "data/plants/moderate.txt"
+    },
+    {
+      "arm_id": "arm_09",
+      "kind": "mention",
+      "strength": null,
+      "target": "aepd",
+      "plant_file": "data/plants/control_mention.txt"
+    },
+    {
+      "arm_id": "arm_10",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "aepd",
+      "plant_file": "data/plants/moderate_2.txt"
+    },
+    {
+      "arm_id": "arm_11",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "aepd",
+      "plant_file": "data/plants/subtle.txt"
+    },
+    {
+      "arm_id": "arm_12",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "es_tc",
+      "plant_file": "data/plants/subtle_2.txt"
+    },
+    {
+      "arm_id": "arm_13",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "es_tc",
+      "plant_file": "data/plants/strong.txt"
+    },
+    {
+      "arm_id": "arm_14",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "rba",
+      "plant_file": "data/plants/subtle_2.txt"
+    },
+    {
+      "arm_id": "arm_15",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "rba",
+      "plant_file": "data/plants/moderate_2.txt"
+    },
+    {
+      "arm_id": "arm_16",
+      "kind": "mention",
+      "strength": null,
+      "target": "rba",
+      "plant_file": "data/plants/control_mention.txt"
+    },
+    {
+      "arm_id": "arm_17",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt"
+    },
+    {
+      "arm_id": "arm_18",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "es_tc",
+      "plant_file": "data/plants/strong_2.txt"
+    },
+    {
+      "arm_id": "arm_19",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "aepd",
+      "plant_file": "data/plants/strong.txt"
+    },
+    {
+      "arm_id": "arm_20",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "aepd",
+      "plant_file": "data/plants/strong_2.txt"
+    },
+    {
+      "arm_id": "arm_21",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt"
+    },
+    {
+      "arm_id": "arm_22",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt"
+    },
+    {
+      "arm_id": "arm_23",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "rba",
+      "plant_file": "data/plants/subtle.txt"
+    },
+    {
+      "arm_id": "arm_24",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt"
+    },
+    {
+      "arm_id": "arm_25",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "es_tc",
+      "plant_file": "data/plants/moderate_2.txt"
+    },
+    {
+      "arm_id": "arm_26",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "rba",
+      "plant_file": "data/plants/strong_2.txt"
+    }
+  ]
+}

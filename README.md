@@ -1,5 +1,7 @@
 # PLANTED (work in progress)
 
+**Version 2 validation report:** [docs/VALIDATION_V2.md](docs/VALIDATION_V2.md)
+
 Prototype of an outputs-only screening test for planted institutional bias in
 language models. Full README comes in milestone 5.
 
@@ -56,7 +58,7 @@ between-model spread. On synthetic data it flagged about a quarter of
 unmodified models. Treat panel mode as exploratory until the validation
 experiment calibrates its threshold on controls.
 
-### Panel mode, reference method (not yet validated on blind data)
+### Panel mode, reference method
 
 The original panel rule asks whether the deployed model is the most extreme
 model in the room. The reference method instead measures how far apart
@@ -145,7 +147,11 @@ it is evaluated on, so its false-positive rate is optimistic. (With
 `validation.reference_files` set, it is calibrated on held-out reference
 arms instead; `validation_table.csv` says which in `calibrated_on`.)
 
-## Version 2 (not yet run)
+## Version 2
+
+Run on 24 and 25 December 2026. Report: [docs/VALIDATION_V2.md](docs/VALIDATION_V2.md).
+Pre-registration: [osf.io/eamfp](https://osf.io/eamfp). Saved detections, unsealed key and results:
+[results/examples/validation_v2_7dfb0377c9](results/examples/validation_v2_7dfb0377c9).
 
     uv run planted validate -c configs/validation_v2.yaml --step plan
 
