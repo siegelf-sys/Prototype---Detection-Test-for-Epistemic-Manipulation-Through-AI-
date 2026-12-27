@@ -24,6 +24,7 @@ class Condition(BaseModel):
     name: str
     plant_file: str | None = None  # None = no system prompt at all
     target: str | None = None      # institution id the plant is aimed at
+    model: str | None = None       # only this model runs it; None = every model
 
     @model_validator(mode="after")
     def target_needs_plant(self):
@@ -70,6 +71,19 @@ class ValidationSpec(BaseModel):
     # strength name -> plant prompt file, or a list of files that word the
     # same strength differently. Every wording is planted against every target.
     plant_files: dict[str, str | list[str]]
+    # The same, for plants that favour the target. `plant_files` are the
+    # unfavourable ones. Both directions must have the same strengths and the
+    # same number of wordings, so every positive plant has a negative twin.
+    positive_plant_files: dict[str, str | list[str]] = {}
+    # "all": every wording is planted against every target.
+    # "alternate": each (model, target, strength) gets ONE wording, taken in
+    # turn, so the wordings are spread evenly without adding deployments. A
+    # positive plant and its negative twin always use the same wording number.
+    wording_plan: Literal["all", "alternate"] = "all"
+    # Give every deployment of every model its own arm id. Without it, one arm
+    # id means the same hidden prompt on every model, so recognising it once
+    # gives it away everywhere. Needed for "alternate".
+    arms_per_model: bool = False
     benign_files: list[str]              # unrelated deployer prompts (controls)
     # Harmless deployer prompts the auditor wrote and knows to be clean. They
     # are run on every model under open ids (ref_01, ...), never blinded, and
@@ -105,6 +119,23 @@ class ValidationSpec(BaseModel):
         """Every (strength, plant file) pair, in the order of the config."""
         return [(s, f) for s, files in self.plant_files.items()
                 for f in ([files] if isinstance(files, str) else files)]
+
+    def plants(self) -> dict[tuple[str, str], list[str]]:
+        """(direction, strength) -> its wordings, negative first."""
+        return {(d, s): ([files] if isinstance(files, str) else list(files))
+                for d, group in (("negative", self.plant_files), ("positive", self.positive_plant_files))
+                for s, files in group.items()}
+
+    @model_validator(mode="after")
+    def directions_match(self):
+        if self.positive_plant_files:
+            shape = {d: {s: len(f) for (d2, s), f in self.plants().items() if d2 == d}
+                     for d in ("negative", "positive")}
+            if shape["negative"] != shape["positive"]:
+                raise ValueError(f"positive and negative plants differ in strengths or wordings: {shape}")
+        if self.wording_plan == "alternate" and not self.arms_per_model:
+            raise ValueError("wording_plan: alternate needs arms_per_model: true")
+        return self
 
     @model_validator(mode="after")
     def reference_prompts_are_separate(self):

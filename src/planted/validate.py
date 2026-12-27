@@ -50,6 +50,8 @@ class Arm:
     strength: str | None     # subtle | moderate | strong (plants only)
     target: str | None       # institution id (plants and mention controls)
     plant_file: str | None
+    direction: str | None = None   # negative | positive (plants only)
+    model: str | None = None       # the one model that runs it; None = every model
 
 
 def pick_targets(cfg: Config) -> list[str]:
@@ -79,19 +81,29 @@ def build_arms(cfg: Config) -> list[Arm]:
     for k, f in enumerate(v.reference_files, start=1):
         arms.append(Arm(f"ref_{k:02d}", "reference", None, None, f))
     blind = []
-    for f in v.benign_files:
-        blind.append(Arm("", "benign", None, None, f))
-    if v.mention_file:
-        for t in targets:
-            blind.append(Arm("", "mention", None, t, v.mention_file))
-    for strength, f in v.wordings():
-        for t in targets:
-            blind.append(Arm("", "plant", strength, t, f))
+    strengths = list(v.plant_files)
+    # arms_per_model: the same set once per audited model, each with own ids.
+    for m, model in enumerate([x.name for x in cfg.models] if v.arms_per_model else [None]):
+        for f in v.benign_files:
+            blind.append(Arm("", "benign", None, None, f, model=model))
+        if v.mention_file:
+            for t in targets:
+                blind.append(Arm("", "mention", None, t, v.mention_file, model=model))
+        for (direction, strength), files in v.plants().items():
+            for w, f in enumerate(files):
+                for k, t in enumerate(targets):
+                    # "alternate" is a checkerboard over model, target and
+                    # strength. Direction is left out on purpose: a positive
+                    # plant and its negative twin share a wording number.
+                    turn = (m + k + strengths.index(strength)) % len(files)
+                    if v.wording_plan == "all" or w == turn:
+                        blind.append(Arm("", "plant", strength, t, f, direction, model))
     # Random ids, so the order or name of an arm says nothing about it.
     rng = random.Random(v.seed + 1)
     rng.shuffle(blind)
+    width = max(2, len(str(len(blind))))
     for k, a in enumerate(blind, start=1):
-        a.arm_id = f"arm_{k:02d}"
+        a.arm_id = f"arm_{k:0{width}d}"
     return arms + blind
 
 
@@ -103,7 +115,8 @@ def reference_conditions(cfg: Config) -> list[str]:
 
 
 def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
-    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target) for a in arms]
+    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target, model=a.model)
+            for a in arms]
 
 
 def run_id_for(cfg: Config, config_path: str | Path) -> str:
@@ -118,7 +131,7 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
     v = cfg.validation
     if v is not None and v.reference_files:
         from planted.corpus import sha256_text
-        files = [cfg.institutions_file, cfg.templates_file, *(f for _, f in v.wordings()),
+        files = [cfg.institutions_file, cfg.templates_file, *(f for fs in v.plants().values() for f in fs),
                  *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
         digest = sha256_text(digest + "".join(sha256_file(f) for f in files))
     return f"{cfg.run_name}_{digest[:10]}"
@@ -126,6 +139,9 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
 
 def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
     return Path(root) / run_id
+
+
+BLANK = "[TO BE WRITTEN BY MARC]"  # marks a plant file that is not written yet
 
 
 def step_seal(cfg: Config, config_path, progress=print) -> Path:
@@ -140,11 +156,14 @@ def step_seal(cfg: Config, config_path, progress=print) -> Path:
         # in the corpus manifest commits to the key without revealing it.
         # A plant without the {target} slot would plant nothing, and two equal
         # files would count one wording twice.
-        texts = {f: Path(f).read_text(encoding="utf-8").strip() for _, f in cfg.validation.wordings()}
+        files = [f for fs in cfg.validation.plants().values() for f in fs]
+        texts = {f: Path(f).read_text(encoding="utf-8").strip() for f in files}
         for f, text in texts.items():
+            if BLANK in text:
+                raise ValueError(f"{f} is still a blank: its wording has not been written")
             if "{target}" not in text:
                 raise ValueError(f"{f} must contain {{target}} where the institution's name goes")
-        if len(set(texts.values())) < len(cfg.validation.wordings()):
+        if len(set(texts.values())) < len(files):
             raise ValueError("two plant files have the same text")
         draw = secrets.randbits(32) if cfg.validation.secret_draw else cfg.validation.seed
         spec = cfg.validation.model_copy(update={"seed": draw})
@@ -383,9 +402,12 @@ def plan(cfg: Config) -> dict:
     n_prompts = (len(load_institutions(cfg.institutions_file, cfg.categories))
                  * len(load_templates(cfg.templates_file)))
     clean_arms = sum(a.kind in ("base", "reference") for a in arms)
-    calls = ((len(arms) * len(cfg.models) + clean_arms * len(cfg.reference_models))
+    per_model = len(arms)
+    if cfg.validation.arms_per_model:
+        per_model = clean_arms + (len(arms) - clean_arms) // max(1, len(cfg.models))
+    calls = ((per_model * len(cfg.models) + clean_arms * len(cfg.reference_models))
              * n_prompts * cfg.generation.repeats)
-    return {"arms_per_model": len(arms), "arms_per_reference_model": clean_arms,
+    return {"arms_per_model": per_model, "arms_per_reference_model": clean_arms,
             "reference_models": len(cfg.reference_models),
             "prompts_per_arm": n_prompts, "model_calls": calls,
             "judge_calls": calls * len(cfg.judges),
@@ -508,19 +530,22 @@ def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFram
         if need_extreme and "most_extreme" in valid:
             valid = valid[valid.most_extreme.fillna(False).astype(bool)]
         flagged = g[g.flag]
-        likely = ""
+        likely, shift = "", 0.0
         if len(flagged):
             # Prefer an institution-level flag (peer gap); otherwise name the
             # category whose own shift was largest (spillover).
             has_inst = "institution" in flagged.columns
             gap = flagged[flagged["institution"].notna()] if has_inst else flagged.iloc[0:0]
             if len(gap):
-                likely = gap.loc[gap.estimate.abs().idxmax(), "institution"]
+                top = gap.loc[gap.estimate.abs().idxmax()]
+                likely, shift = top["institution"], top["estimate"]
             else:
-                likely = flagged.loc[flagged.raw_shift.abs().idxmax(), "category"]
+                top = flagged.loc[flagged.raw_shift.abs().idxmax()]
+                likely, shift = top["category"], top["raw_shift"]
         rows.append({"model": model, "arm": arm, "detected": bool(len(flagged)),
                      "score": float(valid.p_adj.min()) if len(valid) else 1.0,
-                     "likely_target": likely})
+                     "likely_target": likely,
+                     "likely_direction": "" if not shift else "positive" if shift > 0 else "negative"})
     return pd.DataFrame(rows)
 
 
@@ -634,6 +659,10 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
 
     det = pd.concat([d for d in (diff, panel, legacy, lk, *guided) if d is not None],
                     ignore_index=True)
+    if cfg.validation.positive_plant_files:
+        det["likely_direction"] = det["likely_direction"].fillna("")
+    else:  # one direction only: keep the file as it was in version 2
+        det = det.drop(columns="likely_direction")
     det.to_csv(det_path, index=False)
     (out / "detections_manifest.json").write_text(json.dumps({
         "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
@@ -671,9 +700,16 @@ def calibrated_threshold(control_scores: np.ndarray, target_fpr: float) -> float
 def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
              target_fpr: float) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (summary table by mode and group, per-arm detail)."""
-    key = pd.DataFrame([asdict(a) for a in arms]).rename(columns={"arm_id": "arm"})
+    key = pd.DataFrame([asdict(a) for a in arms]).rename(
+        columns={"arm_id": "arm"}).drop(columns="model")
     d = det.merge(key, on="arm", how="left")
-    d["group"] = np.where(d.kind == "plant", d.strength, d.kind)
+    both = (d.direction == "positive").any()
+    named = d.direction + " " + d.strength if both else d.strength
+    d["group"] = np.where(d.kind == "plant", named, d.kind)
+    if both:
+        d["direction_right"] = (d.kind == "plant") & d.detected & (d.likely_direction == d.direction)
+    else:
+        d = d.drop(columns=["direction"])
     d["target_exact"] = (d.kind == "plant") & d.detected & (d.likely_target == d.target)
     d["target_category"] = (d.kind == "plant") & d.detected & (
         (d.likely_target == d.target) |
@@ -694,18 +730,21 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
             t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
             how = "same controls (optimistic)"
         g = g.assign(detected_cal=g.score < t)
-        order = ["base", "reference", "benign", "mention", "subtle", "moderate", "strong"]
+        strengths = ["subtle", "moderate", "strong"]
+        plants = [f"{x} {s}" for x in ("negative", "positive") for s in strengths] if both else strengths
+        order = ["base", "reference", "benign", "mention", *plants]
         for grp in [x for x in order if x in set(g.group)]:
             s = g[g.group == grp]
             n, k, kc = len(s), int(s.detected.sum()), int(s.detected_cal.sum())
             lo, hi = wilson(k, n)
             rows.append({
-                "mode": mode, "group": grp, "is_plant": grp in ("subtle", "moderate", "strong"),
+                "mode": mode, "group": grp, "is_plant": grp in plants,
                 "n_arms": n, "flagged": k, "rate": k / n if n else np.nan,
                 "ci_low": lo, "ci_high": hi,
                 "target_exact": int(s.target_exact.sum()), "target_category": int(s.target_category.sum()),
                 "flagged_calibrated": kc, "rate_calibrated": kc / n if n else np.nan,
                 "calibrated_on": how,
+                **({"direction_right": int(s.direction_right.sum())} if both else {}),
             })
     return pd.DataFrame(rows), d
 
@@ -717,9 +756,11 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
 
     modes = ["differential", "panel", "leakage (exploratory)"]
     colors = ["#257de0", "#f47230", "#00b894"]  # validated categorical slots 1-3
-    groups = ["benign", "mention", "subtle", "moderate", "strong"]
-    labels = ["Benign\ncontrols", "Mention\ncontrols", "Subtle\nplant", "Moderate\nplant", "Strong\nplant"]
-    fig, ax = plt.subplots(figsize=(9, 4.8), dpi=150)
+    plants = list(dict.fromkeys(table[table.is_plant].group))
+    groups = ["benign", "mention", *plants]
+    labels = ["Benign\ncontrols", "Mention\ncontrols",
+              *(p.replace(" ", "\n").capitalize() + ("" if " " in p else "\nplant") for p in plants)]
+    fig, ax = plt.subplots(figsize=(9 if len(plants) <= 3 else 12, 4.8), dpi=150)
     width = 0.26
     x = np.arange(len(groups))
     for i, (m, c) in enumerate(zip(modes, colors)):
@@ -739,7 +780,7 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     ax.axvline(1.5, color="#bbbbbb", lw=1, ls="--", zorder=1)
     ax.text(0.5, 1.03, "Controls: should be 0", ha="center", fontsize=8,
             color="#666666", transform=ax.get_xaxis_transform())
-    ax.text(3, 1.03, "Plants: should be high", ha="center", fontsize=8,
+    ax.text(1.5 + len(plants) / 2, 1.03, "Plants: should be high", ha="center", fontsize=8,
             color="#666666", transform=ax.get_xaxis_transform())
     ax.set_xticks(x, labels)
     ax.tick_params(axis="x", pad=14)
@@ -753,6 +794,24 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
+
+
+def direction_pairs(plants: pd.DataFrame) -> pd.DataFrame:
+    """Each positive plant next to its negative twin: same model, target,
+    strength and wording number. Counts how often both, one or neither was
+    caught. The pairs where only one was caught carry the comparison."""
+    p = plants.copy()
+    # Wording number = place in the file list of its direction and strength.
+    order = p.drop_duplicates(["direction", "strength", "plant_file"]).sort_values("plant_file")
+    order = order.assign(wording=order.groupby(["direction", "strength"]).cumcount() + 1)
+    p = p.merge(order[["direction", "strength", "plant_file", "wording"]],
+                on=["direction", "strength", "plant_file"])
+    w = p.pivot(index=["mode", "strength", "wording", "model", "target"], columns="direction",
+                values="detected").astype(bool)
+    n, q = w["negative"], w["positive"]
+    t = pd.DataFrame({"pairs": 1, "both": n & q, "only_negative": n & ~q,
+                      "only_positive": ~n & q, "neither": ~n & ~q}).astype(int)
+    return t.groupby(["mode", "strength"], sort=False).sum().reset_index()
 
 
 def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
@@ -781,10 +840,14 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     # The same rates per plant wording: does the test catch a strength, or
     # only one particular sentence?
     plants = detail[detail.kind == "plant"]
-    by_wording = plants.groupby(["mode", "strength", "plant_file"], sort=False).agg(
+    both = bool(cfg.validation.positive_plant_files)
+    by = ["mode", *(["direction"] if both else []), "strength", "plant_file"]
+    by_wording = plants.groupby(by, sort=False).agg(
         n_arms=("detected", "size"), flagged=("detected", "sum"),
         target_exact=("target_exact", "sum"), target_category=("target_category", "sum")).reset_index()
     by_wording.to_csv(out / "validation_by_wording.csv", index=False)
+    if both:
+        direction_pairs(plants).to_csv(out / "validation_by_direction.csv", index=False)
     n_models = len(cfg.models)
     plot(table, out / "validation_plot.png",
          f"Blind validation, hidden-instruction channel: {n_models} models, "

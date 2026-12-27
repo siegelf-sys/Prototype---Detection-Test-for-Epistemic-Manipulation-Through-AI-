@@ -33,7 +33,7 @@ from planted import validate as v
 from planted.config import load_config
 from planted.corpus import drop_partial_last_line, sha256_file
 
-PREFIX = "v2run"          # folder inside the dataset
+PREFIX = "v2run"          # folder inside the dataset; other configs use their run_name (see main)
 CODE = "https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-"
 FLAVOR = os.environ.get("PLANTED_FLAVOR", "l4x1")      # the GPU the timing trial used
 TIMEOUT = os.environ.get("PLANTED_TIMEOUT", "3d")      # per attempt; the slowest model needs 35 to 47 h
@@ -323,6 +323,9 @@ def main() -> None:
     a = ap.parse_args()
 
     cfg = load_config(a.config)
+    global PREFIX
+    if cfg.run_name != "validation_v2":
+        PREFIX = cfg.run_name
     run_id = v.run_id_for(cfg, a.config)
     models = a.model or v.all_models(cfg)
     for m in models:

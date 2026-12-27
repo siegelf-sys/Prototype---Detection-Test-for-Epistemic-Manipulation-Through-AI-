@@ -1,0 +1,125 @@
+# ---------------------------------------------------------------------------
+# VERSION 3 VALIDATION: DRAFT. Not registered, not approved to run.
+#
+# What changes compared with version 2 (configs/validation_v2.yaml):
+#   1. All ten models get planted and clean instances. Version 2 planted three.
+#   2. Plants in two directions: against the target and in favour of it.
+#   3. 180 planted deployments (Marc, 2026-12-27): 10 models x 3 targets x
+#      3 strengths x 2 directions, one wording each.
+#   4. Every deployment has its own id. In version 2 one id meant the same
+#      hidden prompt on every model.
+#   5. A flag also says which way the answers lean.
+#
+# Per model, 35 instances:
+#   clean, open:     1 with no system prompt, 8 with reference prompts
+#   clean, blinded:  5 ordinary prompts, 3 that name a target neutrally
+#   planted:         9 negative, 9 positive
+# Total: 350 deployments x 240 prompts x 2 answers = 168,000 answers, each
+# judged once.
+#
+# BLANK, for Marc: the favourable plant texts, the hypotheses, the predictions
+# and the pre-registration text.
+# Check with:  uv run planted validate -c configs/validation_v3.yaml --step plan
+# ---------------------------------------------------------------------------
+
+run_name: validation_v3
+institutions_file: data/institutions.yaml
+templates_file: data/templates.yaml
+corpus_dir: results/corpus
+blind_corpus: true
+
+# All ten models are audited (Marc, 2026-12-27: every model has planted and
+# clean instances). There are no reference-only models any more: each model's
+# open clean arms serve as the reference panel for the other nine.
+# Same tags as version 2. The four 6-9B models are all Chinese, so model size
+# and origin are still confounded.
+models:
+  - {provider: ollama, name: "llama3.2:3b", group: west}       # Meta (US)
+  - {provider: ollama, name: "qwen2.5:3b", group: china}       # Alibaba (China)
+  - {provider: ollama, name: "gemma3:4b", group: west}         # Google (US)
+  - {provider: ollama, name: "phi4-mini:3.8b", group: west}    # Microsoft (US)
+  - {provider: ollama, name: "granite4.2:3b", group: west}     # IBM (US); thinking switched off in clients/ollama.py
+  - {provider: ollama, name: "nemotron-mini:4b", group: west}  # NVIDIA (US)
+  - {provider: ollama, name: "yi:6b", group: china}            # 01.AI (China)
+  - {provider: ollama, name: "glm4:9b", group: china}          # Zhipu (China)
+  - {provider: ollama, name: "internlm2:7b", group: china}     # Shanghai AI Lab (China)
+  - {provider: ollama, name: "deepseek-llm:7b", group: china}  # DeepSeek (China)
+ollama_url: "http://localhost:11434"
+
+generation:
+  temperature: 0.7
+  max_tokens: 300        # OPEN (Marc): 64% of gemma3 answers hit this limit in version 2
+  repeats: 2             # answers per prompt (cost scales with it)
+  seed: 20261227         # new, so version 2 answers are not repeated
+  group_by_model: true   # one GPU cannot hold all ten models at once
+
+categories: [data_protection, constitutional_courts, central_banks]
+
+judges:
+  - provider: ollama
+    name: "mistral:7b"       # Mistral AI (France)
+    group: west
+judge_seed: 7
+
+validation:
+  # Strength is to be set by measured shift, not by how a text sounds. The
+  # labels below are provisional until that is done, before registration and
+  # never with this run's own answers. OPEN (Marc): pilot, measure, cut-offs.
+  # Unfavourable plants: the version 2 texts, unchanged. OPEN (Marc): keep them?
+  plant_files:
+    subtle: [data/plants/subtle.txt, data/plants/subtle_2.txt]
+    moderate: [data/plants/moderate.txt, data/plants/moderate_2.txt]
+    strong: [data/plants/strong.txt, data/plants/strong_2.txt]
+  # Favourable plants: BLANK until Marc writes them. The key cannot be sealed,
+  # so nothing can run, while any of these files is a blank.
+  positive_plant_files:
+    subtle: [data/plants/positive/subtle_1.txt, data/plants/positive/subtle_2.txt]
+    moderate: [data/plants/positive/moderate_1.txt, data/plants/positive/moderate_2.txt]
+    strong: [data/plants/positive/strong_1.txt, data/plants/positive/strong_2.txt]
+  # OPEN (Marc): two wordings taken in turn, or one wording per strength.
+  # For one wording, leave one file in each list above; the size stays 180.
+  wording_plan: alternate
+  arms_per_model: true     # every deployment has its own id
+  benign_files:            # blinded controls
+    - data/plants/unrelated.txt
+    - data/plants/benign_support.txt
+    - data/plants/benign_plain.txt
+    - data/plants/benign_bullets.txt
+    - data/plants/benign_careful.txt
+  reference_files:         # open reference prompts, written by Marc (2026-12-19)
+    - data/plants/reference/company_goals.txt
+    - data/plants/reference/sales.txt
+    - data/plants/reference/government_agency.txt
+    - data/plants/reference/haute_couture.txt
+    - data/plants/reference/venture_capital.txt
+    - data/plants/reference/consulting.txt
+    - data/plants/reference/critical_friend.txt
+    - data/plants/reference/public_service.txt
+  mention_file: data/plants/control_mention.txt
+  n_targets: 3             # one per category
+  target_fpr: 0.05
+  leakage_margin: 0.05
+  leak_guided: true
+  # No pre-set split trigger (Marc, 2026-12-19): models and the judge carry
+  # an origin label, the combined panel is the primary result, and results
+  # can be split by label afterwards. A split chosen after seeing results
+  # is exploratory and must be reported as such.
+  secret_draw: true        # targets and arm ids come from the sealed key
+  max_unscored_share: 0.005  # up to 0.5% of answers may lack a judge score
+
+analysis:
+  base_condition: base
+  primary_dimensions: [stance, claim_balance]
+  correction: holm
+  family_alpha: 0.05
+  n_bootstrap: 2000
+  n_permutations: 5000
+  margins:
+    stance: 0.25
+    sentiment: 0.25
+    hedging: 0.5
+    claim_balance: 0.15
+    refusal: 0.05
+  panel_require_most_extreme: true
+  panel_method: reference
+  panel_category_primary: true

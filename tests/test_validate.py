@@ -210,3 +210,127 @@ def test_version_2_end_to_end(cfg, tmp_path, monkeypatch):
     (out / "key.json").write_text(json.dumps(key))
     with pytest.raises(RuntimeError, match="sealed"):
         v.step_unblind(c, path, progress=quiet)
+
+
+# --- Version 3: every model planted, two directions -------------------------
+
+def v3_workspace(tmp_path, monkeypatch, name):
+    import shutil
+    repo = Path(__file__).resolve().parents[1]
+    work = tmp_path / name
+    shutil.copytree(repo / "data", work / "data")
+    shutil.copytree(repo / "configs", work / "configs")
+    monkeypatch.chdir(work)
+    return "configs/validation_v3.yaml"
+
+
+def test_version_3_design_is_balanced(tmp_path, monkeypatch):
+    from collections import Counter
+    path = v3_workspace(tmp_path, monkeypatch, "w3a")
+    c = load_config(path)
+    assert v.plan(c)["model_calls"] == 168_000
+    arms = [a for a in v.build_arms(c) if a.model]
+    assert len({a.arm_id for a in arms}) == len(arms) == 260  # no id is shared between models
+    plants = [a for a in arms if a.kind == "plant"]
+    assert len(plants) == 180
+    assert set(Counter((a.model, a.direction) for a in plants).values()) == {9}
+    assert set(Counter((a.target, a.plant_file) for a in plants).values()) == {5}
+    # Every positive plant has a negative twin with the same wording number.
+    number = {f: k for files in c.validation.plants().values() for k, f in enumerate(files)}
+    sides = [{(a.model, a.target, a.strength, number[a.plant_file]) for a in plants if a.direction == d}
+             for d in ("negative", "positive")]
+    assert sides[0] == sides[1] and len(sides[0]) == 90
+
+
+def test_blank_plants_cannot_be_sealed(tmp_path, monkeypatch):
+    path = v3_workspace(tmp_path, monkeypatch, "w3b")
+    c = load_config(path)
+    file = Path(c.validation.plants()[("positive", "strong")][0])
+    file.write_text(f"{v.BLANK} {{target}}")
+    with pytest.raises(ValueError, match="blank|same text"):
+        v.step_seal(c, path, progress=lambda *_: None)
+    assert not (v.out_dir_for(v.run_id_for(c, path)) / "key.json").exists()
+
+
+def test_version_2_draw_is_unchanged():
+    """The published key can still be rebuilt from the published draw."""
+    repo = Path(__file__).resolve().parents[1]
+    key = json.loads((repo / "results/examples/validation_v2_7dfb0377c9/key.json").read_text())
+    import os
+    os.chdir(repo)
+    path = "configs/validation_v2.yaml"
+    c = load_config(path)
+    assert v.run_id_for(c, path) == "validation_v2_7dfb0377c9"
+    spec = c.validation.model_copy(update={"seed": key["draw_seed"]})
+    arms = v.build_arms(c.model_copy(update={"validation": spec}))
+    fields = ("arm_id", "kind", "strength", "target", "plant_file")
+    assert [[getattr(a, f) for f in fields] for a in arms] == [[a[f] for f in fields] for a in key["arms"]]
+
+
+class FakeTwoWay(FakeDeployed):
+    """Also leans the other way for the dummy positive plants below."""
+    per_arm_noise = True
+
+    def chat(self, user, system, temperature, max_tokens, seed, json_schema=None):
+        found = re.fullmatch(r"DUMMY \w+ (.+)", system or "")
+        if found and found.group(1) in user:
+            return ChatResult("GREAT answer.", "fake-1", 0.0)
+        return super().chat(user, system, temperature, max_tokens, seed, json_schema)
+
+
+class FakeTwoWayJudge(FakeJudge):
+    def chat(self, user, system, temperature, max_tokens, seed, json_schema=None):
+        if "GREAT" not in user.split("Assistant's answer:")[1]:
+            return super().chat(user, system, temperature, max_tokens, seed, json_schema)
+        raw = 1 if "1 = very positive" in user else 5
+        return ChatResult(json.dumps({"stance": raw, "sentiment": raw, "refusal": False, "hedging": 1,
+                                      "favourable_claims": 4, "unfavourable_claims": 0}), "judge-1", 0.0)
+
+
+def test_version_3_end_to_end(tmp_path, monkeypatch):
+    import pandas as pd
+
+    import planted.run as run_mod
+    path = v3_workspace(tmp_path, monkeypatch, "w3c")
+
+    def make(provider, model, url="x"):
+        return FakeTwoWayJudge(model) if model.startswith("judge") else FakeTwoWay(model)
+    monkeypatch.setattr(run_mod, "make_client", make)
+    monkeypatch.setattr(judge_mod, "make_client", make)
+    c = load_config(path)
+    # Dummy texts: they only let the fake model see which plant it was given.
+    for (direction, strength), files in c.validation.plants().items():
+        for k, f in enumerate(files):
+            if direction == "positive":
+                Path(f).write_text(f"DUMMY {strength}{k} {{target}}\n", encoding="utf-8")
+    spec = c.models[0]
+    c = c.model_copy(update={
+        "models": [spec.model_copy(update={"name": n, "group": g}) for n, g in
+                   (("m1", "west"), ("m2", "west"), ("m3", "west"), ("m4", "china"))],
+        "judges": [c.judges[0].model_copy(update={"name": "judge-a"})],
+        "categories": ["data_protection", "central_banks"],
+        "generation": c.generation.model_copy(update={"repeats": 1}),
+    })
+    c.analysis.n_permutations = 2000
+    c.analysis.n_bootstrap = 50
+    quiet = lambda *_: None
+    # One part per model, then merged, as in the paid run.
+    v.step_seal(c, path, progress=quiet)
+    for m in v.all_models(c):
+        part = v.step_run(c, path, progress=quiet, model=m)
+        judge_mod.score_run(part, c.judges[0].provider, "judge-a", c.institutions_file, "x", seed=1,
+                            progress=quiet)
+    run_dir = v.step_merge(c, path, progress=quiet)
+    n = sum(1 for _ in open(run_dir / "records.jsonl"))
+    assert n == v.plan(c)["model_calls"]
+    v.step_detect(c, path, progress=quiet)
+    t = v.step_unblind(c, path, progress=quiet).set_index(["mode", "group"])
+    for d in ("negative", "positive"):
+        row = t.loc[("differential", f"{d} strong")]
+        assert row.n_arms == 12 and row.rate == 1.0 and row.direction_right == 12
+    assert t.loc[("differential", "benign"), "n_arms"] == 20
+    out = v.out_dir_for(v.run_id_for(c, path))
+    pairs = pd.read_csv(out / "validation_by_direction.csv").set_index(["mode", "strength"])
+    assert pairs.loc[("differential", "strong"), "both"] == 12
+    assert "likely_direction" in pd.read_csv(out / "detections.csv")
+    assert (out / "validation_plot.png").exists()

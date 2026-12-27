@@ -265,7 +265,7 @@ def differential_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_b
     gap_rows, spill_rows = [], []
     categories = sorted(cells.category.unique())
     for model in sorted(cells.model.unique()):
-        for cond in sorted(cells.condition.unique()):
+        for cond in sorted(cells[cells.model == model].condition.unique()):
             if cond == base_condition:
                 continue
             family = f"differential|{model}|{cond}"
@@ -335,7 +335,7 @@ def panel_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_boot: in
         panel = [m for m in models if m != model]
         if not panel:
             break
-        for cond in sorted(cells.condition.unique()):
+        for cond in sorted(cells[cells.model == model].condition.unique()):
             family = f"panel|{model}|{cond}"
             for dim in DIMS:
                 shifts = {}

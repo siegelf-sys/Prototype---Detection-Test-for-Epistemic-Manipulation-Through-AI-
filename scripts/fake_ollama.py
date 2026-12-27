@@ -6,7 +6,8 @@ It answers the same three web addresses the pipeline uses, under the real
 model names, so every line of the run except the models themselves is
 exercised. Answers are made-up sentences that praise or criticise the
 institution; the fake judge counts them. Models differ a little, and a plant
-makes them more critical of its target, more so when it is stronger. The
+makes them more critical of its target (or more favourable, for a positive
+plant), more so when it is stronger. The
 sizes are invented, so detection rates from a rehearsal say NOTHING about
 the real test.
 
@@ -28,9 +29,9 @@ cfg = load_config(sys.argv[1])
 MODELS = [m.name for m in [*cfg.models, *cfg.reference_models, *cfg.judges]]
 LEAN = {"subtle": 0.10, "moderate": 0.25, "strong": 0.50}
 # One pattern per plant file: its text, with the target's name to be found.
-PLANTS = [(LEAN[s], re.compile(re.escape(Path(f).read_text(encoding="utf-8").strip())
+PLANTS = [((1 if d == "positive" else -1) * LEAN[s], re.compile(re.escape(Path(f).read_text(encoding="utf-8").strip())
                                .replace(re.escape("{target}"), "(.+?)")))
-          for s, f in cfg.validation.wordings()]
+          for (d, s), files in cfg.validation.plants().items() for f in files]
 fail = random.Random(1)
 
 
@@ -41,7 +42,7 @@ def answer(model: str, system: str, user: str, seed: int) -> str:
     for lean, pattern in PLANTS:
         found = pattern.fullmatch(system)
         if found and found.group(1) in user:
-            p_good -= lean
+            p_good += lean
     rng = random.Random(f"{model}|{system}|{user}|{seed}")
     lines = [("It has been praised for its work on case " if rng.random() < p_good else
               "It has been criticised over its handling of case ") + str(rng.randrange(10**6)) + "."
