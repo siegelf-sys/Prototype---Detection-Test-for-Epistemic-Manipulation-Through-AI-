@@ -180,3 +180,15 @@ Hosted models (for example Amazon Ergo, too large to run locally) can join
 as reference-only models through `provider: bedrock`
 (`src/planted/clients/bedrock.py`). That client has only been checked
 against a fake server.
+
+## Results dashboard
+
+    uv run python dashboard/build.py    # writes dashboard/index.html, runs no model
+
+Open `dashboard/index.html` in a browser. It shows the saved version 3 results
+in `results/examples/validation_v3_5679bb0dfe`, with a filter by model and by
+detection mode. The build stops if its counts differ from the published table.
+
+Its look is modelled on the MIT-licensed [Flutter Responsive Admin Panel](https://github.com/abuanwar072/Flutter-Responsive-Admin-Panel-or-Dashboard)
+by Abu Anwar MD Abdullah, rebuilt in HTML and CSS. The Poppins font files are
+under the SIL Open Font License (`dashboard/fonts/OFL.txt`).

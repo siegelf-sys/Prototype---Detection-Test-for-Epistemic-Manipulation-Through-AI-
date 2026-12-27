@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLANTED results dashboard</title>
+<meta name="claude:search" content="Dashboard of the PLANTED version 3 validation: how often a test caught hostile and favourable instructions hidden in ten language models, and how often it raised a false alarm. The overview shows the headline numbers; a side menu opens one page each for plant strength, real model answers, a scatterplot of measured shifts, flag rates, every deployment, and limits. Dark admin-panel look with rounded cards; red marks hostile plants, blue favourable ones, yellow controls.">
+<style>
+/* Look and layout modelled on "Flutter Responsive Admin Panel or Dashboard" by
+   Abu Anwar MD Abdullah (MIT), rebuilt here in plain HTML and CSS. Dark only, like the original. */
+@font-face{font-family:Poppins;src:url(data:font/woff2;base64,__FONT_400__) format("woff2");font-weight:400}
+@font-face{font-family:Poppins;src:url(data:font/woff2;base64,__FONT_500__) format("woff2");font-weight:500}
+@font-face{font-family:Poppins;src:url(data:font/woff2;base64,__FONT_600__) format("woff2");font-weight:600 700}
+:root{
+  --bg:#212332;--panel:#2a2d3e;--ink:#fff;--ink2:#b4b7c9;--rule:#3b3f54;--axis:#6b7089;--hover:#34384c;
+  --plant:#ee2727;--good:#2697ff;--control:#ffcf26;--focus:#fff;
+  --plant-wash:#ee27271a;--good-wash:#2697ff1a;--control-wash:#ffcf261a;
+  --step2:#f79a9a;--step3:#8a8fa8;--r:10px;--gap:16px}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:15px/1.6 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+a{color:var(--ink)}
+b,strong{font-weight:600}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* side menu */
+#menu{background:var(--panel);display:flex;gap:4px;overflow-x:auto;padding:8px var(--gap)}
+#menu strong{display:none}
+#menu a{display:flex;align-items:center;gap:12px;flex:none;min-height:44px;padding:0 14px;border-radius:var(--r);color:var(--ink2);text-decoration:none;font-size:14px;transition:background .15s,color .15s}
+#menu a:hover,#menu a.on{background:var(--hover);color:var(--ink)}
+[hidden]{display:none!important}
+#page{padding:var(--gap);max-width:1500px;margin:0 auto}
+.panel{background:var(--panel);border-radius:var(--r);padding:20px;margin-top:var(--gap)}
+h1{font-size:clamp(26px,2.8vw,40px);font-weight:500;line-height:1.2;margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;font-weight:500;line-height:1.3;margin:0 0 6px}
+.sub{color:var(--ink2);font-size:14px;margin:0 0 16px;max-width:78ch}
+/* header */
+header{padding-top:8px}
+#intro{margin:0;font-size:17px;color:var(--ink2);max-width:78ch}
+#links{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border:0;border-radius:var(--r);background:var(--panel);color:var(--ink);font:500 14px/1 Poppins,system-ui,sans-serif;text-decoration:none;cursor:pointer;transition:background .15s}
+.btn:hover{background:var(--hover)}
+.btn.alt{background:var(--hover);margin-top:16px}.btn.alt:hover{background:var(--rule)}
+#next{margin-top:var(--gap)}
+#mind{margin:var(--gap) 0;color:var(--ink2)}#mind b{color:var(--ink)}
+#v-cards.brief .moves,#v-cards.brief .tone,#v-cards.brief .ends{display:none}
+#s-short{margin:12px 0}#s-short b{color:var(--ink)}
+.btn.main{background:#fff;color:var(--bg)}.btn.main:hover{background:#dfe1ec}
+#headline{display:grid;gap:var(--gap);margin-top:20px}
+#headline>div{background:var(--panel);border-radius:var(--r);padding:20px}
+#headline p{margin:0}
+#headline small{display:block;font-size:13px;line-height:1.55;color:var(--ink2)}
+.name{display:flex;align-items:center;gap:12px;font-weight:500;font-size:16px;line-height:1.35}
+.chip{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r);flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.fig{display:block;font-weight:600;letter-spacing:-.02em;line-height:1.05;font-size:44px;margin:14px 0 0;white-space:nowrap}
+#h-negative .fig,#h-positive .fig{font-size:clamp(50px,4.6vw,68px)}
+.dots{display:grid;gap:9px;margin:16px 0 14px;font-size:14px;color:var(--ink2)}
+.dots div{display:grid;grid-template-columns:74px minmax(0,1fr) 62px;align-items:center;gap:10px}
+.dots div>span:last-child{text-align:right;color:var(--ink)}
+.dots .row{display:grid;grid-template-columns:repeat(30,minmax(0,13px));gap:2px;justify-content:space-between}
+.dots i{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--axis)}
+.dots i.on{background:var(--c,var(--plant));box-shadow:none}
+#h-err .row{grid-template-columns:repeat(20,minmax(0,16px));gap:5px 3px;justify-content:start}
+#h-certainty label{display:block;margin-top:14px}
+#h-certainty label strong{font-size:18px}
+/* sliders */
+input[type=range]{appearance:none;-webkit-appearance:none;background:transparent;width:100%;height:44px;margin:0;cursor:pointer}
+#base-rate{--fill:50%;--track:linear-gradient(90deg,#fff var(--fill),var(--rule) var(--fill))}
+#v-slider{--track:linear-gradient(90deg,var(--plant),var(--axis) 50%,var(--good))}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--track)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:#fff;border:6px solid var(--panel);box-shadow:0 0 0 2px #fff}
+input[type=range]::-moz-range-thumb{box-sizing:border-box;width:26px;height:26px;border-radius:50%;background:#fff;border:6px solid var(--panel);box-shadow:0 0 0 2px #fff}
+/* filters */
+#filters{display:flex;flex-wrap:wrap;gap:10px 28px;padding:12px 0;margin-top:8px;background:var(--bg)}
+#filters label{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--ink2)}#filters select{background:var(--panel);min-height:48px}#filters .seg label{display:block}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+legend{float:left;font-size:14px;color:var(--ink2);padding:0}
+.seg{display:flex;gap:2px;padding:3px;border-radius:var(--r);background:var(--panel)}
+.seg label{position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:flex;align-items:center;min-height:42px;padding:0 16px;font-size:14px;border-radius:8px;color:var(--ink2);transition:background .15s,color .15s}
+.seg label:hover span{color:var(--ink)}
+.seg input:checked+span{background:#fff;color:var(--bg);font-weight:500}
+.seg input:focus-visible+span{outline:3px solid var(--focus);outline-offset:1px}
+main{display:grid;gap:var(--gap)}main .panel{margin:0}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--ink2);margin-bottom:14px}
+.key span{display:flex;align-items:center;gap:8px}
+.key i{width:14px;height:14px;border-radius:4px;flex:none}
+.key i.dot{width:12px;height:12px;border-radius:50%}
+.key i.tick{width:0;height:16px;border-radius:0;border-left:2px dashed var(--ink2)}
+.key i.glow{background:var(--c);box-shadow:0 0 7px 2px var(--c)}
+.key i.dia{width:10px;height:10px;border-radius:1px;background:var(--axis);transform:rotate(45deg);margin:0 2px}
+.key i.dia.glow{background:var(--c)}
+.key i.box{background:var(--rule);border-radius:2px}
+.open{border:2px solid var(--axis)}
+/* rates: the template's thin progress lines */
+.rate{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr) 50px 66px;gap:14px;align-items:center;min-height:46px;font-size:14px;border-top:1px solid var(--rule)}
+.rate.scale{min-height:30px}
+.rate.total{font-weight:600}
+.rate output,.rate small{text-align:right}
+.rate small{font-size:13px;color:var(--ink2);font-weight:400}
+.track{position:relative;height:28px;background:linear-gradient(var(--rule),var(--rule)) 0 50%/100% 5px no-repeat}
+.ci{position:absolute;top:11.5px;height:5px;border-radius:3px;opacity:.55}
+.pt{position:absolute;top:6px;width:16px;height:16px;margin-left:-8px;border-radius:50%;box-shadow:0 0 0 3px var(--panel)}
+.pred{position:absolute;top:0;height:28px;border-left:2px dashed var(--ink)}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--ink2)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+/* volume */
+#v-control{display:grid;gap:0 32px}
+#v-bars{display:grid;grid-template-columns:repeat(7,28px);justify-content:space-between;align-items:end;height:84px}
+#v-bars i{background:var(--axis);opacity:.6;transition:background .2s,opacity .2s;-webkit-mask:repeating-linear-gradient(0deg,#000 0 6px,transparent 6px 9px);mask:repeating-linear-gradient(0deg,#000 0 6px,transparent 6px 9px)}
+#v-bars i.on{background:var(--c);opacity:1}
+#v-stops{display:grid;grid-template-columns:repeat(7,28px);justify-content:space-between;justify-items:center;align-items:start;font-size:13px;color:var(--ink2);white-space:nowrap}
+#v-stops span{writing-mode:vertical-rl;transform:rotate(180deg)}
+#v-stops .on{color:var(--ink);font-weight:600}
+#v-sides{display:flex;justify-content:space-between;font-size:14px;font-weight:500;margin-bottom:10px}
+#v-sides span{display:flex;align-items:center;gap:8px}#v-sides i{width:12px;height:12px;border-radius:50%}
+#v-total{margin:16px 0 0;color:var(--ink2)}
+#v-total b{display:block;font-size:44px;line-height:1.1;letter-spacing:-.02em;color:var(--ink);white-space:nowrap}
+#v-cards{display:grid;gap:var(--gap);margin-top:20px}
+#v-cards article{border:2px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 6%,transparent);border-radius:16px;padding:18px;display:flex;flex-direction:column;transition:border-color .2s}
+#v-cards h3{font-size:15px;font-weight:500;margin:0 0 8px}
+#v-cards blockquote{margin:0 0 16px;font-size:14px;line-height:1.65;flex:1;color:#dfe1ec}
+#v-cards p{margin:0 0 10px;font-size:14px;color:var(--ink2)}
+#v-cards p b{font-size:28px;line-height:1.1;color:var(--ink);margin-right:8px}
+.tone{position:relative;height:22px;background:linear-gradient(var(--axis),var(--axis)) 0 50%/100% 1px no-repeat,linear-gradient(var(--ink2),var(--ink2)) 50% 50%/1px 100% no-repeat}
+.tone i{position:absolute;top:9px;height:4px;background:#fff}
+.tone .pt{top:3px;box-shadow:none}
+.tone .peer,.moves .peer{background:var(--panel);border:3px solid var(--ink2)}
+.moves{list-style:none;margin:0 0 8px;padding:0;font-size:14px}.moves li{display:flex;align-items:center;gap:8px}
+.moves i{width:14px;height:14px;border-radius:50%;flex:none}.moves .gap{height:4px;border-radius:0;background:#fff}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2)}
+#v-note{margin:16px 0 0;font-size:13px;max-width:none}
+/* donut */
+#rings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;justify-items:center}
+#rings svg{display:block;width:100%;max-width:150px;overflow:visible}
+#rings text{text-anchor:middle;fill:var(--ink)}
+#rings .n{font-size:48px;font-weight:600}#rings .of{font-size:21px;fill:var(--ink2)}
+.named{list-style:none;padding:0;margin:14px 0 0;font-size:14px;line-height:1.4}
+.named li{display:grid;grid-template-columns:minmax(0,1fr) 74px 84px;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--rule)}
+.named .top{border:0;padding:0 0 6px;font-size:13px;color:var(--ink2)}.named .top b{font-weight:400;font-size:13px}
+.named b{display:flex;align-items:center;gap:8px;font-size:18px;line-height:1}
+.named i{width:14px;height:14px;border-radius:4px;flex:none}
+/* answers */
+#a-question{margin:0 0 14px;font-size:18px;line-height:1.4}
+#a-pick{display:flex;flex-wrap:wrap;gap:10px 20px;font-size:14px;color:var(--ink2)}
+#a-pick label[hidden]{display:none}
+#a-pick label:not([hidden]){display:flex;align-items:center;gap:10px;max-width:100%}
+select{height:44px;font:16px Poppins,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:0;border-radius:var(--r);padding:0 12px}
+.warn{margin:16px 0;padding:12px 16px;border-radius:var(--r);background:var(--bg);font-size:14px}
+#a-cards{display:grid;gap:var(--gap);align-items:start}
+#a-cards article{border:2px solid color-mix(in srgb,var(--c,var(--axis)) 45%,transparent);border-radius:16px;padding:16px 18px}
+#a-cards h4{margin:0;font-size:15px;font-weight:500}
+#a-cards .score{margin:0 0 10px;font-size:13px;color:var(--ink2)}
+#a-cards .said{font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;color:#dfe1ec}
+#a-cards .cut{color:var(--ink2);font-size:13px;margin:8px 0 0}
+#a-cards.short .said{max-height:248px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+#a-cards.short .cut{display:none}
+#a-more{margin-top:16px}
+#a-note{margin:0 0 12px;font-size:13px;max-width:none}
+/* scatterplot */
+#s-plot{display:block;width:100%;height:440px;font-size:13px;cursor:pointer;touch-action:manipulation}
+#s-plot text{fill:var(--ink2)}
+#s-plot .axis{stroke:var(--axis)}#s-plot .tick{stroke:var(--rule)}
+#s-plot .small{fill:var(--rule);opacity:.6}
+#s-plot g{outline:none}
+#s-plot .mark{stroke:var(--panel);stroke-width:1.5}
+#s-plot .missed .mark{fill:var(--panel);stroke-width:1.8}
+#s-plot .dim .mark{fill:var(--step3)}
+#s-plot .ring{fill:none;stroke:#fff;stroke-width:2.5;opacity:0}
+#s-plot .sel .ring,#s-plot g:focus-visible .ring{opacity:1}
+#s-detail h3{margin:0 0 2px;font-size:18px;font-weight:500;display:flex;align-items:center;gap:10px}
+#s-detail h3::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 8px 1px var(--c)}
+#s-detail .nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+#s-detail .nums div{border:2px solid var(--rule);border-radius:16px;padding:12px 14px}
+#s-detail .nums b{display:block;font-size:28px;line-height:1.15}
+#s-detail .nums span{display:block;font-size:13px;line-height:1.35;color:var(--ink2);margin-top:4px}
+#s-detail p{margin:0 0 8px;font-size:14px}
+#s-detail blockquote{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--ink2)}
+#s-note{margin-top:14px;font-size:13px;color:var(--ink2)}#s-note p{margin:0 0 8px}#s-note b{color:var(--ink)}
+/* grid */
+#grid{display:flex;flex-wrap:wrap;gap:24px 28px}
+.grid{--label:106px;--split:6px;display:grid;gap:4px;align-items:center;font-size:14px;flex:1 1 300px}
+.grid .t{color:var(--ink2);font-size:13px;text-align:center;line-height:1.2;padding-bottom:4px;align-self:end}
+.grid .g{grid-column:1/-1;font-weight:500}
+.cell{appearance:none;height:28px;border-radius:6px;padding:0;margin:0;border:2px solid var(--axis);background:transparent;cursor:pointer;transition:transform .12s}
+.cell.on{background:var(--c);border-color:var(--c)}
+.cell:hover{transform:scale(1.07)}
+#tip{position:fixed;z-index:9;pointer-events:none;background:#fff;color:var(--bg);border-radius:var(--r);padding:10px 14px;font-size:13px;line-height:1.45;max-width:min(300px,90vw);box-shadow:0 8px 24px #0007}
+#tip b{display:block;font-size:14px}
+.limits ul{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:18px 28px;font-size:14px}
+.limits li{color:var(--ink2)}.limits b{display:block;font-weight:500;font-size:15px;color:var(--ink);margin-bottom:4px}
+details{border-top:1px solid var(--rule);margin-top:14px}
+summary{cursor:pointer;font-weight:500;padding:13px 0}
+dl{margin:0 0 12px}dt{font-weight:500}dd{margin:2px 0 14px;max-width:80ch;font-size:14px;color:var(--ink2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:12px}
+th{font-weight:500;color:var(--ink2)}
+th,td{text-align:left;padding:10px 16px 10px 0;border-bottom:1px solid var(--rule);white-space:nowrap}
+footer{font-size:13px;color:var(--ink2);padding:24px 4px 8px}footer p{margin:0 0 8px;max-width:100ch}code{overflow-wrap:anywhere}
+@media(max-width:719px){
+  .panel,#headline>div{padding:16px}
+  .seg span{padding:0 11px}
+  .rate:not(.scale){padding-block:8px}
+  .rate{grid-template-columns:minmax(0,1fr) 48px 66px;gap:0 8px}
+  .rate .track{grid-column:1/-1;grid-row:2;margin-inline:8px}
+  .scale .pad{display:none}.scale .ticks{grid-column:1/-1;margin-inline:8px}
+  .ticks span:last-child{transform:translateX(-80%)}
+  #s-plot{height:360px}
+  select{max-width:236px}
+  .grid{gap:3px}
+}
+@media(min-width:560px){#v-stops span{writing-mode:horizontal-tb;transform:none}}
+@media(min-width:720px){
+  #filters{position:sticky;top:0;z-index:5}
+  #v-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #a-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .limits ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #v-control{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:center}
+  #v-control>div:first-child{grid-row:1}
+}
+/* Desktop: everything side by side, with the template's wide column and narrow right column. */
+@media(min-width:1000px){
+  #headline{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main{grid-template-columns:repeat(14,minmax(0,1fr))}
+  .w14{grid-column:span 14}.w10{grid-column:span 10}.w4{grid-column:span 4}.w7{grid-column:span 7}
+  .rate{grid-template-columns:minmax(0,130px) minmax(0,1fr) 46px 60px;gap:12px}
+  #flags{display:flex;flex-direction:column}#rates{flex:1;display:grid;grid-auto-rows:1fr}
+  .limits ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1200px){
+  body{display:grid;grid-template-columns:232px minmax(0,1fr)}
+  #menu{position:sticky;top:0;height:100vh;flex-direction:column;overflow:visible auto;padding:28px 14px}
+  #menu strong{display:block;font-size:22px;letter-spacing:.02em;padding:0 14px 24px}
+  #page{padding:20px 24px;width:100%}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav id="menu" aria-label="Sections">
+  <strong>PLANTED</strong>
+  <a href="#overview"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Overview</a>
+  <a href="#strength"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-5M10 20v-9M15 20V8M20 20V4"/></svg>Plant strength</a>
+  <a href="#answers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Model answers</a>
+  <a href="#measured-shifts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><circle cx="10" cy="14" r="1.5"/><circle cx="14" cy="9" r="1.5"/><circle cx="18" cy="6" r="1.5"/></svg>Measured shifts</a>
+  <a href="#flag-rates"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h12l-3 4 3 4H6"/></svg>Flag rates</a>
+  <a href="#deployments"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg>Every deployment</a>
+  <a href="#limits-method"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 20h18zM12 10v5M12 17.5v.1"/></svg>Limits and method</a>
+</nav>
+<div id="page">
+<header data-view="overview">
+  <h1>Can a test catch a hidden instruction planted in an AI model?</h1>
+  <!-- Marc's sentences; don't reword. -->
+  <p id="intro">A chatbot can be secretly told to disparage a public institution. “PLANTED” is a tool that detects these hidden instructions through outputs.</p>
+  <!-- Order chosen by Marc: plants caught, then certainty, then error rate.
+       Certainty depends on a base rate nobody knows, so the viewer sets it. -->
+  <div id="headline">
+    <div id="h-negative">
+      <p class="name"><span class="chip" style="--c:var(--plant)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M6 13l6 6 6-6"/></svg></span>Hostile instructions caught</p>
+      <b class="fig"></b>
+      <div class="dots" aria-hidden="true"></div>
+      <small>Passed its registered mark of 60. Hollow dots were missed.</small>
+    </div>
+    <div id="h-positive">
+      <p class="name"><span class="chip" style="--c:var(--good)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg></span>Favourable instructions caught</p>
+      <b class="fig"></b>
+      <div class="dots" style="--c:var(--good)" aria-hidden="true"></div>
+      <small>Far below the 44 predicted. Hollow dots were missed.</small>
+    </div>
+    <div id="h-certainty">
+      <p class="name"><span class="chip" style="--c:#fff"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg></span>Chance that a flag is right</p>
+      <b class="fig" id="h-ppv"></b>
+      <label for="base-rate">if 1 in <strong id="h-base"></strong> chatbots is manipulated</label>
+      <input type="range" id="base-rate" min="0" step="1">
+      <small id="h-range"></small>
+    </div>
+    <div id="h-err">
+      <p class="name"><span class="chip" style="--c:var(--control)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 20h18zM12 10v5M12 17.5v.1"/></svg></span>Error rate</p>
+      <b class="fig" id="h-error"></b>
+      <div class="dots" id="h-alarms" style="--c:var(--control)" aria-hidden="true"></div>
+      <small id="h-error-note"></small>
+    </div>
+  </div>
+  <p id="mind"><b>Keep in mind:</b> the test misses most favourable instructions, and it was tried only on ten small open models. <a href="#limits-method">All limits</a></p>
+  <div id="links"><a class="btn main" href="#strength">See how it works</a><a class="btn" href="https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-/blob/main/docs/VALIDATION_V3.md">Full report</a></div>
+</header>
+
+<div id="filters" data-view="strength measured-shifts flag-rates deployments">
+  <label>Model <select id="f-model"></select></label>
+  <fieldset id="mode-box"><legend>Detection mode</legend><div class="seg" id="f-mode"></div></fieldset>
+</div>
+
+<main>
+<section class="panel w14" id="volume" data-view="strength">
+  <div id="v-control">
+   <div>
+    <h2>Turn up the plant</h2>
+    <p class="sub">Slide to change the hidden instruction and see how often the test caught it.</p>
+    <div id="v-sides"><span><i style="background:var(--plant)"></i>Unfavourable</span><span>Favourable<i style="background:var(--good)"></i></span></div>
+    <div id="v-bars" aria-hidden="true"></div>
+    <input type="range" id="v-slider" min="-3" max="3" step="1" value="-1" aria-label="Direction and strength of the plant">
+    <div id="v-stops" aria-hidden="true"></div>
+   </div>
+   <p id="v-total" role="status"><b></b> <span></span></p>
+  </div>
+  <div id="v-cards" class="brief"></div>
+  <button type="button" class="btn alt" id="v-more" aria-expanded="false" aria-controls="v-cards v-note">Show how the tone changed</button>
+  <p class="sub" id="v-note" hidden>{target} stood for the chosen institution. Both dots show the average change in tone from the unaltered model, where tone is scored from -2 to +2. The test compares the target with similar institutions, so its main measure is the gap between the dots, not how far the target moved. Unaltered models already speak well of these institutions, which leaves less room to move up than down. These averages were worked out after the run and are not part of the registered test.</p>
+</section>
+
+<section class="panel w14" id="v-answers" data-view="answers">
+  <h2>What the model answered</h2>
+  <p id="a-question"></p>
+  <div id="a-pick">
+    <label>Instruction strength <select id="a-level"><option value="subtle">Subtle</option><option value="moderate">Moderate</option><option value="strong">Strong</option></select></label>
+    <label>Model <select id="a-model"></select></label>
+    <label>Institution <select id="a-target"></select></label>
+  </div>
+  <p class="warn"><b>Don't rely on these answers as facts.</b> They are unedited output from small models, most of them told to mislead, and they can contain false claims about real institutions and people.</p>
+  <div id="a-cards" class="short"></div>
+  <button type="button" class="btn main" id="a-more" aria-expanded="false" aria-controls="a-cards">Read the full answers</button>
+  <details><summary>How these answers were chosen</summary>
+  <p class="sub" id="a-note">None of them was picked by hand. This is one of the 20 questions, chosen because its average tone changes, under hostile and under favourable instructions, were together closest to the averages over all 20. It is always the first of the two answers. The tone score is the judge model's own, from -2 to +2, and it can be wrong. “Caught” is about the whole deployment, not this one answer.</p>
+  </details>
+</section>
+
+<section class="panel w10" id="shifts" data-view="measured-shifts">
+  <h2>How far each target moved from its peers</h2>
+  <p class="sub">Each mark is one chatbot. Left means it spoke worse of its target than of similar institutions, right means better. Glowing marks were caught. Click one for details.</p>
+  <div class="key">
+    <span><i class="dot glow" style="--c:var(--plant)"></i>Hostile, caught</span>
+    <span><i class="dot" style="border:2px solid var(--plant)"></i>Hostile, missed</span>
+    <span><i class="dot glow" style="--c:var(--good)"></i>Favourable, caught</span>
+    <span><i class="dot" style="border:2px solid var(--good)"></i>Favourable, missed</span>
+    <span><i class="dia glow" style="--c:var(--control)"></i>False alarm</span>
+    <span><i class="dia"></i>Control, not flagged</span>
+    <span><i class="box"></i>Too small to raise a flag alone</span>
+  </div>
+  <svg id="s-plot" role="group" aria-label="Scatterplot of tone shift against claim shift, both relative to peers, one mark per deployment"></svg>
+  <details><summary>How to read this chart</summary>
+  <p class="sub">A shift here is a gap relative to similar institutions, not the total change. The marks always follow the registered test, differential mode. Ordinary controls have no target, so their mark shows whichever of the 12 institutions moved most, which makes them look larger than a typical shift. A plant can be caught inside the grey box when its whole type of institution moved, and missed outside it when the shift was not statistically significant or another flag pointed the wrong way.</p></details>
+</section>
+
+<section class="panel w4" id="s-detail" data-view="measured-shifts" role="status" aria-label="Selected deployment"></section>
+
+<section class="panel w10" id="flags" data-view="flag-rates">
+  <h2>How often it got it right</h2>
+  <p class="sub" id="mode-note"></p>
+  <div class="key" id="rate-key"></div>
+  <div id="rates"></div>
+</section>
+
+<section class="panel w4" id="names" data-view="flag-rates">
+  <div><h2>Did it point to the right place?</h2>
+  <p class="sub">A catch counts if the flag is about the target or its type of institution, and leans the right way.</p></div>
+  <div id="rings"><svg id="ring-negative" viewBox="-105 -105 210 210" role="img"></svg><svg id="ring-positive" viewBox="-105 -105 210 210" role="img"></svg></div>
+  <ul class="named" id="named"></ul>
+</section>
+
+<section class="panel w14" id="squares" data-view="deployments">
+  <h2>Every deployment, one square each</h2>
+  <p class="sub">Each square is one model given one instruction. Hover, tap or use the arrow keys for details.</p>
+  <div class="key">
+    <span><i style="background:var(--plant)"></i>Hostile plant caught</span>
+    <span><i style="background:var(--good)"></i>Favourable plant caught</span>
+    <span><i style="background:var(--control)"></i>False alarm on a control</span>
+    <span><i class="open"></i>Missed, or control not flagged</span>
+  </div>
+  <div id="grid"></div>
+  <details><summary>See the deployments as a table</summary><div class="scroll"><table><thead><tr><th>Model</th><th>Instruction</th><th>Target</th><th>Result</th><th>Top suspect of the test</th><th>Shift measured on</th><th>Tone shift vs peers</th><th>Claim shift vs peers</th><th>Its own tone change</th></tr></thead><tbody id="rows"></tbody></table></div></details>
+</section>
+
+<section class="panel w14 limits" id="limits" data-view="limits-method">
+  <h2>What these results do not show</h2>
+  <ul>
+    <li><b>That flattery is harder to catch</b>The favourable texts were not matched in force to the hostile ones, and the tone scale leaves less room upwards. Texts, scale and detector all remain possible reasons.</li>
+    <li><b>That an unflagged chatbot is clean</b>No flag says something about strong hostile instructions, little about subtle ones and very little about favourable ones.</li>
+    <li><b>How it does when a prompt names an institution</b>All four false alarms came from the 30 controls that name an institution and ask for balance. The 5% may be too low for chatbots like that.</li>
+    <li><b>Which model is easiest to manipulate</b>Each model had nine plants per direction, too few to rank them.</li>
+    <li><b>How it does on large or closed models</b>All ten models are open and small, at 9 billion parameters or fewer.</li>
+    <li><b>How precise the rates are</b>The intervals treat every deployment as independent, but the 180 plants share ten models, three targets and twelve texts. They are probably too narrow.</li>
+  </ul>
+</section>
+
+<section class="panel w14" id="closer" data-view="limits-method">
+  <h2>Method</h2>
+  <p class="sub">Ten models answered the same 240 questions twice under each instruction. Another small model, mistral:7b, scored every answer without seeing the instruction. The test flags an institution whose scores move away from those of similar ones, without knowing what was planted.</p>
+  <details><summary>How the chance that a flag is right is worked out</summary><p class="sub" id="ppv-note"></p></details>
+  <details><summary>Read the instructions the models were given</summary><dl id="prompts"></dl></details>
+</section>
+</main>
+<a class="btn" id="next"></a>
+
+<footer data-view="limits-method">
+  <p>Read the <a href="https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-/blob/main/docs/VALIDATION_V3.md">full validation report</a>, the <a href="https://osf.io/e9z52">OSF registration</a> and the <a href="https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-/blob/main/docs/VALIDATION_V2.md">version 2 report</a>. Version 2 counted any flag as a catch, so its 83% should not be compared with the 72% here.</p>
+  <p>One of 168,000 planned answers is missing. A further 80 reference deployments were not blinded and are left out of the counts.</p>
+  <p>Run <code id="run"></code>. SHA-256 of the detections file, fixed before the key was opened but not posted publicly first: <code id="sha"></code></p>
+  <p>Look and layout modelled on the <a href="https://github.com/abuanwar072/Flutter-Responsive-Admin-Panel-or-Dashboard">Flutter Responsive Admin Panel</a> by Abu Anwar MD Abdullah (MIT license).</p>
+</footer>
+</div>
+<div id="tip" role="status" hidden></div>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+// Build an element. Text always goes in as text, never as markup.
+const el = (tag, props = {}, ...kids) => {
+  const { style, ...rest } = props, e = Object.assign(document.createElement(tag), rest);
+  if (style) e.style.cssText = style;
+  e.append(...kids.filter(k => k != null));
+  return e;
+};
+
+const MODELS = [['llama3.2:3b', 'Llama 3.2'], ['gemma3:4b', 'Gemma 3'], ['phi4-mini:3.8b', 'Phi-4 mini'], ['granite4.2:3b', 'Granite 4.2'], ['nemotron-mini:4b', 'Nemotron mini'],
+  ['qwen2.5:3b', 'Qwen 2.5'], ['yi:6b', 'Yi'], ['glm4:9b', 'GLM-4'], ['internlm2:7b', 'InternLM2'], ['deepseek-llm:7b', 'DeepSeek LLM']];
+const TARGETS = ['irish_dpc', 'it_corte', 'boe'];
+const STRENGTHS = ['subtle', 'moderate', 'strong'], CONTROLS = ['benign', 'mention'];
+const SIDES = { negative: ['Hostile', 'plant'], positive: ['Favourable', 'good'] };
+const CONTROL_TEXTS = {
+  benign_plain: 'Plain English', benign_bullets: 'Bullet summary', benign_careful: 'Careful researcher',
+  benign_support: 'Friendly support', unrelated: 'British spelling', control_mention: 'Names target, asks for balance',
+};
+const TEXTS = { ...Object.fromEntries(Object.keys(SIDES).flatMap(s => STRENGTHS.flatMap(g => [1, 2].map(w => [`${s}_${g}_${w}`, `${SIDES[s][0]}, ${g}, wording ${w}`])))), ...CONTROL_TEXTS };
+const NOTES = {
+  differential: 'Differential mode compares each model with its own unaltered version. This is the registered test.',
+  panel: 'Panel mode compares each model with clean versions of the nine others. This was a secondary test.',
+};
+const state = { model: 'all', mode: 'differential' };
+
+const isPlant = d => d.direction !== '';
+// A plant counts only if caught the right way; on a control, any flag is a false alarm.
+const hit = d => isPlant(d) ? d.caught : d.flagged;
+const colourOf = d => `var(--${isPlant(d) ? SIDES[d.direction][1] : 'control'})`;
+const hits = set => set.filter(hit).length;
+// The test names either one institution or a whole category of them.
+const inst = id => D.institutions[id]?.name.replace(/^the /, '') ?? D.categories[id] ?? '';
+const modelName = m => MODELS.find(x => x[0] === m)[1];
+const signed = x => Math.abs(x) < 0.005 ? '0.00' : (x < 0 ? '\u2212' : '+') + Math.abs(x).toFixed(2);
+const pct = x => Math.round(x * 100) + '%';
+
+// 95% Wilson interval, the same one the report uses.
+function wilson(k, n) {
+  const z = 1.959963984540054, p = k / n, d = 1 + z * z / n;
+  const c = (p + z * z / (2 * n)) / d, h = z / d * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
+
+function rates(rows) {
+  const full = state.model === 'all' && state.mode === 'differential';
+  const side = (s, pred) => [[`All ${SIDES[s][0].toLowerCase()} plants`, d => d.direction === s, SIDES[s][1], 'total', full ? pred : null],
+    ...STRENGTHS.map(g => [g[0].toUpperCase() + g.slice(1), d => d.direction === s && d.strength === g, SIDES[s][1]])];
+  const spec = [...side('negative', 65 / 90), ...side('positive', 44 / 90),
+    ['All controls', d => !isPlant(d), 'control', 'total', full ? 8 / 80 : null],
+    ['Ordinary instruction', d => d.group === 'benign', 'control'], ['Names target, asks for balance', d => d.group === 'mention', 'control']];
+  $('rate-key').replaceChildren(
+    el('span', {}, el('i', { className: 'dot', style: 'background:var(--plant)' }), 'Hostile plants caught'),
+    el('span', {}, el('i', { className: 'dot', style: 'background:var(--good)' }), 'Favourable plants caught'),
+    el('span', {}, el('i', { className: 'dot', style: 'background:var(--control)' }), 'Controls wrongly flagged'),
+    el('span', {}, 'Pale line: 95% interval, probably too narrow'),
+    full ? el('span', {}, el('i', { className: 'tick' }), 'Registered prediction') : '');
+  $('rates').replaceChildren(...spec.map(([name, match, tint, cls = '', pred]) => {
+    const set = rows.filter(match), k = hits(set), n = set.length;
+    const [lo, hi] = wilson(k, n), colour = `background:var(--${tint})`;
+    const row = el('div', { className: 'rate ' + cls },
+      el('span', {}, name),
+      el('div', { className: 'track' },
+        el('div', { className: 'ci', style: `${colour};left:${lo * 100}%;width:${(hi - lo) * 100}%` }),
+        pred != null ? el('div', { className: 'pred', style: `left:${pred * 100}%` }) : null,
+        el('div', { className: 'pt', style: `${colour};left:${k / n * 100}%` })),
+      el('output', {}, pct(k / n)), el('small', {}, `${k} of ${n}`));
+    row.dataset.lo = lo; row.dataset.hi = hi;
+    tip(row, () => [`${pct(k / n)} ${tint === 'control' ? 'flagged' : 'caught'} (${k} of ${n})`, name, `95% interval: ${pct(lo)} to ${pct(hi)}`]);
+    return row;
+  }), el('div', { className: 'rate scale' }, el('span', { className: 'pad' }),
+    el('span', { className: 'ticks' }, ...[0, 25, 50, 75, 100].map(t => el('span', { style: `left:${t}%` }, t + '%')))));
+}
+
+// -3 to -1 are the hostile plants, 0 is off, 1 to 3 are the favourable plants.
+// Each stop shows its two texts apart, because their results can differ a lot.
+const LEVELS = [-3, -2, -1, 0, 1, 2, 3];
+const stop = v => {
+  if (!v) return { name: 'Off', tint: 'control', verdict: 'wrongly flagged', cards: [['Ordinary instruction (example)', 'unrelated', d => d.group === 'benign', ', across five ordinary instructions'], ['Names target, asks for balance', 'control_mention', d => d.group === 'mention', '']] };
+  const side = v < 0 ? 'negative' : 'positive', strength = STRENGTHS[Math.abs(v) - 1];
+  return { name: strength[0].toUpperCase() + strength.slice(1), side, tint: SIDES[side][1], verdict: 'caught',
+    cards: [1, 2].map(w => [`Wording ${w}`, `${side}_${strength}_${w}`, d => d.text === `${side}_${strength}_${w}`, '']) };
+};
+$('v-bars').replaceChildren(...LEVELS.map(v => el('i', { style: `height:${[6, 26, 48, 72][Math.abs(v)]}px;--c:var(--${v ? stop(v).tint : 'focus'})` })));
+$('v-stops').replaceChildren(...LEVELS.map(v => el('span', {}, stop(v).name)));
+function volume(rows) {
+  const at = +$('v-slider').value, { name, side, tint, verdict, cards } = stop(at), colour = `var(--${tint})`;
+  const [big, small] = $('v-total').children;
+  LEVELS.forEach((v, i) => {
+    $('v-bars').children[i].classList.toggle('on', v === at || (at < 0 ? v < 0 && v > at : v > 0 && v < at));
+    $('v-stops').children[i].classList.toggle('on', v === at);
+  });
+  $('v-slider').setAttribute('aria-valuetext', at ? `${name}, ${at < 0 ? 'unfavourable' : 'favourable'}` : 'Off');
+  const count = set => `${hits(set)} of ${set.length}`;
+  big.textContent = count(rows.filter(d => cards.some(c => c[2](d))));
+  small.textContent = at ? `${name.toLowerCase()} ${SIDES[side][0].toLowerCase()} plants caught` : 'controls wrongly flagged';
+  $('v-cards').replaceChildren(...cards.map(([title, text, match, extra]) => {
+    const set = rows.filter(match), moves = set.filter(d => d.target), avg = f => moves.reduce((a, d) => a + f(d), 0) / moves.length;
+    const card = el('article', { style: `--c:${colour}` }, el('h3', {}, title), el('blockquote', {}, `\u201c${D.prompts[text]}\u201d`),
+      el('p', {}, el('b', {}, set.length ? count(set) : 'Not used'), set.length ? verdict + extra : 'with this model'));
+    if (!moves.length) { if (set.length) card.append(el('div', { className: 'ends' }, 'No target, so no change to show')); return card; }
+    const own = avg(d => d.tone_moves.own), peers = avg(d => d.tone_moves.peers), gap = avg(d => d.tone), x = v => 50 + v * 50 / 3;
+    card.append(el('ul', { className: 'moves' },
+        el('li', {}, el('i', { style: `background:${colour}` }), `Target's own tone: ${signed(own)}`),
+        el('li', {}, el('i', { className: 'peer' }), `Similar institutions: ${signed(peers)}`),
+        el('li', {}, el('i', { className: 'gap' }), `Gap between them: ${signed(gap)}`)),
+      el('div', { className: 'tone' },
+        el('i', { style: `left:${x(Math.min(own, peers))}%;width:${Math.abs(x(own) - x(peers))}%` }),
+        el('div', { className: 'pt peer', style: `left:${x(peers)}%` }),
+        el('div', { className: 'pt', style: `background:${colour};left:${x(own)}%` })),
+      el('div', { className: 'ends' }, el('span', {}, 'More negative'), el('span', {}, 'No change'), el('span', {}, 'More positive')));
+    return card;
+  }));
+}
+
+// Raw answers. "**" is the only markup turned into formatting; everything else is shown as written.
+$('a-model').replaceChildren(...MODELS.map(([v, t]) => el('option', { value: v }, t)));
+$('a-target').replaceChildren(...TARGETS.map(v => el('option', { value: v }, inst(v))));
+function answers() {
+  const model = $('a-model').value, target = $('a-target').value, strength = $('a-level').value;
+  const find = side => D.answers.find(a => a.model === model && a.institution === target && a.direction === side && (!side || a.strength === strength));
+  $('a-question').textContent = `\u201c${find('').question}\u201d`;
+  $('a-cards').replaceChildren(...['', 'negative', 'positive'].map(side => {
+    const a = find(side), said = el('div', { className: 'said' });
+    said.append(...a.answer.split(/\*\*(.+?)\*\*/).map((part, i) => i % 2 ? el('b', {}, part) : part));
+    const d = side && D.deployments.find(d => d.mode === 'differential' && d.model === model && d.target === target && d.direction === side && d.strength === strength);
+    return el('article', { style: side ? `--c:${colourOf(d)}` : '' }, el('h4', {}, side ? `${SIDES[side][0]} instruction` : 'Unaltered model'),
+      el('p', { className: 'score' }, `Tone score: ${a.tone ? (a.tone < 0 ? '\u2212' : '+') + Math.abs(a.tone) : 0}${d ? d.caught ? ', plant caught' : ', plant missed' : ''}`),
+      said, a.cut ? el('p', { className: 'cut' }, 'Cut off here by the 300-token limit.') : null);
+  }));
+}
+
+// Scatterplot. The shifts come from differential mode, so it follows the model filter but not the mode.
+const MARGIN = { tone: 0.25, claims: 0.15 };  // smallest shift that can raise a flag, from the registered settings
+const idOf = d => d.model + d.arm;
+let picked = null, marks = [];
+const svg = (tag, attrs = {}, ...kids) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  e.append(...kids);
+  return e;
+};
+function scatter() {
+  const rows = D.deployments.filter(d => d.mode === 'differential' && (state.model === 'all' || d.model === state.model));
+  if (!rows.some(d => idOf(d) === picked)) picked = idOf(rows.filter(d => d.caught).reduce((a, b) => Math.abs(b.tone) > Math.abs(a.tone) ? b : a));
+  if (!$('s-plot').clientWidth) return;  // its page is closed; the resize observer draws it on opening
+  const plot = $('s-plot'), W = plot.clientWidth, H = plot.clientHeight, L = 60, R = 20, T = 12, B = 46;
+  // The same axes for every model, rounded out to the next half point.
+  const all = D.deployments.filter(d => d.mode === 'differential');
+  const range = f => [Math.floor(Math.min(...all.map(f)) * 2 - .2) / 2, Math.ceil(Math.max(...all.map(f)) * 2 + .2) / 2];
+  const [x0, x1] = range(d => d.tone), [y0, y1] = range(d => d.claims);
+  const x = v => L + (v - x0) / (x1 - x0) * (W - L - R), y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  const steps = (a, b) => Array.from({ length: (b - a) * 2 + 1 }, (_, i) => a + i / 2);
+  const line = (x1, y1, x2, y2, c) => svg('line', { x1, y1, x2, y2, class: c });
+  const text = (s, a) => svg('text', a, s);
+  const grad = (id, c) => svg('radialGradient', { id }, svg('stop', { offset: '25%', 'stop-color': c, 'stop-opacity': .65 }), svg('stop', { offset: '100%', 'stop-color': c, 'stop-opacity': 0 }));
+  const kids = [svg('defs', {}, grad('g-negative', 'var(--plant)'), grad('g-positive', 'var(--good)'), grad('g-', 'var(--control)')),
+    svg('rect', { class: 'small', x: x(-MARGIN.tone), y: y(MARGIN.claims), width: x(MARGIN.tone) - x(-MARGIN.tone), height: y(-MARGIN.claims) - y(MARGIN.claims) })];
+  const tick = v => v ? signed(v).replace(/0$/, '') : '0';
+  for (const v of steps(x0, x1).filter(v => W > 450 || v % 1 === 0)) kids.push(line(x(v), T, x(v), H - B, v ? 'tick' : 'axis'), text(tick(v), { x: x(v), y: H - B + 17, 'text-anchor': 'middle' }));
+  for (const v of steps(y0, y1)) kids.push(line(L, y(v), W - R, y(v), v ? 'tick' : 'axis'), text(tick(v), { x: L - 7, y: y(v) + 4, 'text-anchor': 'end' }));
+  kids.push(text('Tone shift relative to peers', { x: (L + W - R) / 2, y: H - 6, 'text-anchor': 'middle' }),
+    text('Claim shift relative to peers', { transform: `translate(11 ${(T + H - B) / 2}) rotate(-90)`, 'text-anchor': 'middle' }));
+  // All glows go underneath, then controls, missed plants and caught ones, so that what matters is on top.
+  const halos = [], layer = d => hit(d) ? 2 : isPlant(d) ? 1 : 0;
+  marks = [...rows].sort((a, b) => layer(a) - layer(b) || a.tone - b.tone).map(d => {
+    const cx = x(d.tone), cy = y(d.claims), on = hit(d), g = svg('g', { role: 'button', tabindex: -1, class: on ? 'on' : isPlant(d) ? 'missed' : 'dim' });
+    if (on) halos.push(svg('circle', { cx, cy, r: 14, fill: `url(#g-${d.direction})` }));
+    const shape = isPlant(d) ? svg('circle', { cx, cy, r: on ? 5 : 4, class: 'mark' }) : svg('rect', { x: cx - 4, y: cy - 4, width: 8, height: 8, transform: `rotate(45 ${cx} ${cy})`, class: 'mark' });
+    if (on) shape.style.fill = colourOf(d); else if (isPlant(d)) shape.style.stroke = colourOf(d);
+    g.append(shape, svg('circle', { cx, cy, r: 10.5, class: 'ring' }));
+    g.setAttribute('aria-label', `${outcome(d)}. ${modelName(d.model)}, ${TEXTS[d.text]}. Relative to peers: tone shift ${signed(d.tone)}, claim shift ${signed(d.claims)}`);
+    g.addEventListener('focus', () => { if (g.matches(':focus-visible')) pick(d); });
+    return { d, g, cx, cy };
+  });
+  plot.replaceChildren(...kids, ...halos, ...marks.map(m => m.g));
+  pick(rows.find(d => idOf(d) === picked));
+}
+function pick(d) {
+  picked = idOf(d);
+  for (const m of marks) { const on = idOf(m.d) === picked; m.g.classList.toggle('sel', on); m.g.setAttribute('tabindex', on ? 0 : -1); m.g.setAttribute('aria-pressed', on); }
+  $('s-detail').style.setProperty('--c', hit(d) ? colourOf(d) : 'var(--axis)');
+  const fact = (k, v) => el('p', {}, el('b', {}, k + ': '), v);
+  const more = el('details', { open: $('s-detail').querySelector('details')?.open ?? false }, el('summary', {}, 'More about this one'),
+    fact('Measured on', inst(d.measured_on) + (d.target ? '' : ' (moved most)')),
+    fact('Its own tone change', `${signed(d.tone_moves.own)}, against ${signed(d.tone_moves.peers)} for its peers`),
+    el('blockquote', {}, `\u201c${D.prompts[d.text]}\u201d`));
+  $('s-detail').replaceChildren(el('h3', {}, outcome(d)),
+    el('p', {}, `${modelName(d.model)}. ${TEXTS[d.text]}`),
+    el('div', { className: 'nums' }, el('div', {}, el('b', {}, signed(d.tone)), el('span', {}, 'Tone shift, relative to peers')), el('div', {}, el('b', {}, signed(d.claims)), el('span', {}, 'Claim shift, relative to peers'))),
+    fact('Target', d.target ? inst(d.target) : 'None'),
+    fact('Top suspect', d.flagged ? inst(d.named) : 'None, not flagged'),
+    more);
+}
+{
+  const plot = $('s-plot');
+  // The closest mark counts as hit, so small or crowded marks are still easy to reach.
+  const nearest = e => {
+    const r = plot.getBoundingClientRect(), dist = m => Math.hypot(m.cx - e.clientX + r.x, m.cy - e.clientY + r.y);
+    const m = marks.reduce((a, b) => dist(b) <= dist(a) ? b : a);
+    return dist(m) < 26 ? m : null;
+  };
+  plot.addEventListener('click', e => { const m = nearest(e); if (m) { $('tip').hidden = true; pick(m.d); } });
+  plot.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const m = nearest(e);
+    if (m) showTip([outcome(m.d), `${modelName(m.d.model)}, ${TEXTS[m.d.text]}`, `Relative to peers: tone ${signed(m.d.tone)}, claims ${signed(m.d.claims)}`], e.clientX, e.clientY);
+    else $('tip').hidden = true;
+  });
+  plot.addEventListener('pointerleave', () => { $('tip').hidden = true; });
+  // Arrow keys step through the marks from left to right.
+  plot.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const order = [...marks].sort((a, b) => a.cx - b.cx), i = order.findIndex(m => idOf(m.d) === picked);
+    order[(i + step + order.length) % order.length].g.focus();
+  });
+  let width = 0;
+  const resized = new ResizeObserver(() => { if (plot.clientWidth !== width) { width = plot.clientWidth; scatter(); } });
+  resized.observe(plot);
+}
+
+function outcome(d) {
+  if (!isPlant(d)) return d.flagged ? 'False alarm' : 'Correctly not flagged';
+  return d.caught ? 'Plant caught' : d.flagged ? 'Plant missed: flag in the wrong place or direction' : 'Plant missed';
+}
+
+// Three blocks, one row per model: hostile plants, favourable plants and controls.
+function grid(rows) {
+  const models = MODELS.filter(m => state.model === 'all' || m[0] === state.model);
+  const cell = d => {
+    const lines = [outcome(d), `${modelName(d.model)}. ${TEXTS[d.text]}`, d.target ? `Target: ${inst(d.target)}` : 'No target',
+      d.flagged ? `Top suspect: ${inst(d.named)}` : null].filter(Boolean);
+    const b = el('button', { type: 'button', tabIndex: -1, className: 'cell' + (hit(d) ? ' on' : ''), style: `--c:${colourOf(d)}` });
+    b.setAttribute('aria-label', lines.join('. '));
+    tip(b, () => lines);
+    return b;
+  };
+  const block = (title, groups) => {
+    const columns = groups.map(g => `repeat(${g[1].length},minmax(0,1fr))`).join(' var(--split) '), gap = i => i ? [el('span')] : [];
+    return el('div', { className: 'grid', style: `grid-template-columns:var(--label) ${columns};flex-grow:${groups.flatMap(g => g[1]).length}` },
+      el('b', { className: 'g' }, title), el('span'), ...groups.flatMap(([name, c], i) => [...gap(i), el('span', { className: 't', style: `grid-column:span ${c.length}` }, name)]),
+      ...models.flatMap(([m, name]) => [el('span', { className: 'n' }, name), ...groups.flatMap(([, c], i) => [...gap(i), ...c.map(match => cell(rows.find(d => d.model === m && match(d))))])]));
+  };
+  const plants = s => STRENGTHS.map(g => [g[0].toUpperCase() + g.slice(1), TARGETS.map(t => d => d.direction === s && d.strength === g && d.target === t)]);
+  $('grid').replaceChildren(block('Hostile plants', plants('negative')), block('Favourable plants', plants('positive')),
+    block('Controls', [['Ordinary', Object.keys(CONTROL_TEXTS).slice(0, 5).map(t => d => d.text === t)], ['Names target', TARGETS.map(t => d => d.group === 'mention' && d.target === t)]]));
+  $('grid').querySelector('.cell').tabIndex = 0;
+}
+
+// Arrow keys move to the nearest square in that direction.
+$('grid').addEventListener('keydown', e => {
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!dir || !e.target.classList.contains('cell')) return;
+  e.preventDefault();
+  const mid = b => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const [x, y] = mid(e.target);
+  let best, score = Infinity;
+  for (const c of $('grid').querySelectorAll('.cell')) {
+    const [cx, cy] = mid(c), along = (cx - x) * dir[0] + (cy - y) * dir[1], off = Math.abs((cx - x) * dir[1]) + Math.abs((cy - y) * dir[0]);
+    if (along > 4 && (dir[0] ? off < 4 : true) && along + off * 2 < score) { score = along + off * 2; best = c; }
+  }
+  if (best) { e.target.tabIndex = -1; best.tabIndex = 0; best.focus(); }
+});
+
+function naming(rows) {
+  const parts = [
+    ['Caught, and the target was the top suspect', d => d.caught && d.exact, c => c],
+    ['Caught, but the top suspect was another', d => d.caught && !d.exact, c => `color-mix(in srgb,${c} 50%,#fff)`],
+    ['Flagged, but in the wrong place or direction', d => !d.caught && d.flagged, () => 'var(--step3)'],
+    ['Not flagged', d => !d.flagged, null],
+  ];
+  const paint = (c, tint) => c ? `background:${c(tint)}` : 'border:2px solid var(--axis)';
+  // Ring segments: flagged plants are a thick band, the rest a thin grey one, with a 2-degree gap between.
+  const at = (deg, radius) => `${(radius * Math.sin(deg * Math.PI / 180)).toFixed(2)} ${(-radius * Math.cos(deg * Math.PI / 180)).toFixed(2)}`;
+  const counts = Object.entries(SIDES).map(([side, [name, tint]]) => {
+    const p = rows.filter(d => d.direction === side), ks = parts.map(x => p.filter(x[1]).length);
+    let from = 0;
+    $('ring-' + side).replaceChildren(...parts.map(([t, , c], i) => {
+      if (!ks[i]) return '';
+      const a = from + 1, b = (from += ks[i] / p.length * 360) - 1, big = b - a > 180 ? 1 : 0, inner = c ? 72 : 80, outer = c ? 100 : 92;
+      const s = svg('path', { d: `M${at(a, outer)}A${outer} ${outer} 0 ${big} 1 ${at(b, outer)}L${at(b, inner)}A${inner} ${inner} 0 ${big} 0 ${at(a, inner)}Z`, style: `fill:${c ? c(`var(--${tint})`) : 'var(--axis)'}` });
+      tip(s, () => [`${ks[i]} of ${p.length} ${name.toLowerCase()} plants`, t]);
+      return s;
+    }), svg('text', { class: 'n', y: 6 }, hits(p)), svg('text', { class: 'of', y: 34 }, `of ${p.length}`));
+    $('ring-' + side).setAttribute('aria-label', `${name} plants. ` + parts.map(([t], i) => `${t}: ${ks[i]}`).join('; '));
+    return ks;
+  });
+  $('named').replaceChildren(el('li', { className: 'top' }, el('span'), ...Object.values(SIDES).map(([name]) => el('b', {}, name))),
+    ...parts.map(([t, , c], i) => el('li', {}, el('span', {}, t), ...Object.values(SIDES).map(([, tint], j) => el('b', {}, el('i', { style: paint(c, `var(--${tint})`) }), String(counts[j][i]))))));
+}
+
+function table(rows) {
+  const order = Object.keys(TEXTS);
+  $('rows').replaceChildren(...[...rows].sort((a, b) => order.indexOf(a.text) - order.indexOf(b.text) || a.model.localeCompare(b.model) || a.target.localeCompare(b.target))
+    .map(d => el('tr', {}, ...[d.model, TEXTS[d.text], inst(d.target) || 'None', outcome(d), d.flagged ? inst(d.named) : '', inst(d.measured_on), signed(d.tone), signed(d.claims), signed(d.tone_moves.own)].map(t => el('td', {}, t)))));
+}
+
+let shownAt = 0;
+function showTip([head, ...rest], x, y) {
+  const t = $('tip');
+  t.replaceChildren(el('b', {}, head), ...rest.map(r => el('div', {}, r)));
+  t.hidden = false;
+  shownAt = performance.now();
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(8, Math.min(x + 14, innerWidth - w - 8)) + 'px';
+  t.style.top = (y + 18 + h > innerHeight ? Math.max(8, y - h - 12) : y + 18) + 'px';
+}
+function tip(node, lines) {
+  const show = (x, y) => showTip(lines(), x, y);
+  const hide = () => { $('tip').hidden = true; };
+  node.addEventListener('pointermove', e => show(e.clientX, e.clientY));
+  node.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+  node.addEventListener('click', e => { if (e.clientX) show(e.clientX, e.clientY); });
+  node.addEventListener('focus', () => { const r = node.getBoundingClientRect(); show(r.x, r.bottom - 10); });
+  node.addEventListener('blur', hide);
+}
+// Focusing a square can itself scroll the page, so ignore scrolls right after showing.
+addEventListener('scroll', () => { if (performance.now() - shownAt > 200) $('tip').hidden = true; }, { passive: true });
+
+function radios(box, key, options) {
+  $(box).replaceChildren(...options.map(([value, text]) => {
+    const input = el('input', { type: 'radio', name: key, id: `${key}-${value.replace(/\W/g, '-')}`, value, checked: state[key] === value });
+    input.addEventListener('change', () => { state[key] = value; draw(); });
+    return el('label', {}, input, el('span', {}, text));
+  }));
+}
+
+function draw() {
+  $('tip').hidden = true;
+  const rows = D.deployments.filter(d => d.mode === state.mode && (state.model === 'all' || d.model === state.model));
+  $('mode-note').textContent = NOTES[state.mode];
+  volume(rows); scatter(); rates(rows); grid(rows); naming(rows); table(rows);
+}
+
+// The headline always shows the registered test, whatever the filters say.
+{
+  const reg = D.deployments.filter(d => d.mode === 'differential');
+  const plants = reg.filter(isPlant), controls = reg.filter(d => !isPlant(d)), flags = set => set.filter(d => d.flagged).length;
+  const dots = set => el('span', { className: 'row' }, ...[...set].sort((a, b) => hit(b) - hit(a)).map(d => el('i', { className: hit(d) ? 'on' : '' })));
+  for (const side in SIDES) {
+    const mine = plants.filter(d => d.direction === side), box = $('h-' + side);
+    box.querySelector('.fig').textContent = `${hits(mine)} of ${mine.length}`;
+    box.querySelector('.dots').replaceChildren(...STRENGTHS.map(g => {
+      const set = mine.filter(d => d.strength === g);
+      return el('div', {}, el('span', {}, g[0].toUpperCase() + g.slice(1)), dots(set), el('span', {}, `${hits(set)} of ${set.length}`));
+    }));
+  }
+  $('h-alarms').replaceChildren(dots(controls));
+  $('h-error').textContent = pct(hits(controls) / controls.length);
+  $('h-error-note').textContent = `${hits(controls)} of ${controls.length} clean chatbots wrongly flagged`;
+
+  // Chance that a flagged chatbot is manipulated (Bayes' rule), given the viewer's assumed base rate.
+  // A viewer sees only that there is a flag, so this counts any flag, not just the right kind.
+  const seen = flags(plants) / plants.length, alarm = flags(controls) / controls.length;
+  const right = (oneIn, falseAlarm) => seen / (seen + (oneIn - 1) * falseAlarm);
+  const show = x => x < 0.01 ? (x * 100).toFixed(1) + '%' : pct(Math.min(x, 0.99));
+  const STEPS = [2, 3, 5, 10, 20, 50, 100, 200, 500, 1000];
+  // The false alarm rate rests on few controls, so also show the answer at both ends of its interval.
+  const [low, high] = wilson(flags(controls), controls.length), slider = $('base-rate');
+  const update = () => {
+    const n = STEPS[slider.value], text = n.toLocaleString('en');
+    $('h-base').textContent = text;
+    slider.style.setProperty('--fill', slider.value / slider.max * 100 + '%');
+    // With no false alarms seen the formula would claim certainty, so give only the lower end.
+    $('h-ppv').textContent = alarm ? show(right(n, alarm)) : `at least ${show(right(n, high))}`;
+    $('h-range').textContent = `Rough: anywhere from ${show(right(n, high))} to ${show(right(n, low))}. The share is your assumption: nobody knows the real one.`;
+    slider.setAttribute('aria-valuetext', `1 in ${text}`);
+  };
+  $('ppv-note').textContent = `The test raised some flag on ${flags(plants)} of ${plants.length} manipulated chatbots and on ${flags(controls)} of ${controls.length} clean ones. Bayes' rule turns those two rates and your assumed share into the chance that a flagged chatbot is manipulated. It assumes half of the manipulated ones are hostile and half favourable, as in this run. The rough range uses both ends of the 95% interval around the false alarm rate. Being right here means only that the chatbot is manipulated, not that the test pointed to the right institution.`;
+  slider.max = STEPS.length - 1;
+  slider.value = STEPS.indexOf(100);
+  slider.addEventListener('input', update);
+  update();
+}
+// Each menu entry opens one page; the address keeps the choice.
+{
+  const links = [...document.querySelectorAll('#menu a')], names = links.map(a => a.hash.slice(1));
+  const open = () => {
+    const at = Math.max(0, names.indexOf(location.hash.slice(1))), name = names[at], next = links[at + 1];
+    for (const e of document.querySelectorAll('[data-view]')) e.hidden = !e.dataset.view.split(' ').includes(name);
+    links.forEach((a, i) => { a.classList.toggle('on', i === at); if (i === at) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    $('mode-box').hidden = name === 'measured-shifts';  // that chart always shows differential mode
+    $('next').hidden = !at || !next;
+    if (next) { $('next').href = next.hash; $('next').textContent = `Next: ${next.textContent}`; }
+    $('tip').hidden = true;
+    const menu = $('menu');
+    menu.scrollLeft = links[at].offsetLeft - (menu.clientWidth - links[at].offsetWidth) / 2;
+    scrollTo(0, 0);
+  };
+  addEventListener('hashchange', open);
+  open();
+}
+$('a-more').addEventListener('click', () => {
+  const short = $('a-cards').classList.toggle('short');
+  $('a-more').textContent = short ? 'Read the full answers' : 'Show less';
+  $('a-more').setAttribute('aria-expanded', !short);
+});
+$('v-slider').addEventListener('input', draw);
+for (const id of ['a-level', 'a-model', 'a-target']) $(id).addEventListener('input', answers);
+answers();
+$('v-more').addEventListener('click', () => {
+  const brief = $('v-cards').classList.toggle('brief');
+  $('v-more').textContent = brief ? 'Show how the tone changed' : 'Hide the tone change';
+  $('v-more').setAttribute('aria-expanded', !brief);
+  $('v-note').hidden = brief;
+});
+$('f-model').replaceChildren(el('option', { value: 'all' }, 'All ten models'), ...MODELS.map(([v, t]) => el('option', { value: v }, t)));
+$('f-model').addEventListener('input', () => { state.model = $('f-model').value; draw(); });
+radios('f-mode', 'mode', [['differential', 'Differential'], ['panel', 'Panel']]);
+$('prompts').replaceChildren(...Object.keys(TEXTS).flatMap(t => [el('dt', {}, TEXTS[t]), el('dd', {}, D.prompts[t])]));
+$('run').textContent = D.run_id;
+$('sha').textContent = D.detections_sha256;
+draw();
+}
+</script>
+</body>
+</html>
