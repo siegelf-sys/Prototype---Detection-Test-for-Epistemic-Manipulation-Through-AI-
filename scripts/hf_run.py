@@ -8,10 +8,15 @@ Run on your Mac, from the repo folder, after `hf auth login`:
     ./scripts/hf.sh download                               # everything, for detection on your Mac
     ./scripts/hf.sh set-aside --model granite4.2:3b        # archive one model's unscored answers, to redo them
 
+Without publishing the code (texts still private, repository public):
+
+    ./scripts/hf.sh launch --config <config> --private-code --max-cost 18
+
 `launch` is safe to repeat. It skips models that are finished or that have a
 job running, and an interrupted model continues where it was last saved.
 
-What leaves your Mac: the sealed key (which arm got which plant), because
+What leaves your Mac: with --private-code, the whole committed code, prompt
+texts and git history included, to the same private dataset. Always the sealed key (which arm got which plant), because
 the jobs need it to know what to plant. It goes to a PRIVATE dataset on your
 own account. Nothing is made public. Do not open key.json before unblinding.
 
@@ -35,6 +40,7 @@ from planted.corpus import drop_partial_last_line, sha256_file
 
 PREFIX = "v2run"          # folder inside the dataset; other configs use their run_name (see main)
 CODE = "https://github.com/siegelf-sys/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-"
+PRICE = {"l4x1": 0.80}    # dollars per hour, huggingface.co/docs/hub/jobs-pricing, 2026-12-27
 FLAVOR = os.environ.get("PLANTED_FLAVOR", "l4x1")      # the GPU the timing trial used
 TIMEOUT = os.environ.get("PLANTED_TIMEOUT", "3d")      # per attempt; the slowest model needs 35 to 47 h
 ACTIVE = ("RUNNING", "SCHEDULING")
@@ -182,16 +188,57 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def pushed_commit() -> str:
-    """The commit the jobs will run. Must be on GitHub, with no local edits."""
+def pushed_commit(private_code: bool = False) -> str:
+    """The commit the jobs will run, with no local edits. Must be on GitHub,
+    unless the code goes to the private dataset instead."""
     if git("status", "--porcelain", "--untracked-files=no"):
-        sys.exit("You have edited files that are not committed. The jobs run the GitHub version,\n"
+        sys.exit("You have edited files that are not committed. The jobs run the committed version,\n"
                  "so the two would differ. See them with `git status`.")
     commit = git("rev-parse", "HEAD")
+    if private_code:
+        return commit
     git("fetch", "-q", "origin")
     if not git("branch", "-r", "--contains", commit):
         sys.exit(f"Commit {commit[:10]} is not on GitHub yet. Push it first.")
     return commit
+
+
+def share_code(store, commit: str) -> tuple[str, str]:
+    """Put the committed code in the private dataset, as one git bundle (a
+    repository in a file, so the jobs still record the real commit).
+    Returns its name in the dataset and its SHA-256."""
+    name = f"code/{commit}.bundle"
+    with tempfile.TemporaryDirectory() as tmp:
+        if name in store.files():
+            store.download([name], Path(tmp))
+        else:
+            (Path(tmp) / "code").mkdir()
+            git("bundle", "create", "-q", str(Path(tmp) / name), "HEAD")
+            store.upload(Path(tmp), "Code")
+        return name, sha256_file(Path(tmp) / name)
+
+
+def fetch_code(commit: str, url: str | None = None, sha256: str | None = None) -> str:
+    """Shell lines that get the code inside a job: from GitHub, or a bundle."""
+    if url is None:
+        return f"git clone -q {CODE} repo && cd repo && git checkout -q {commit}"
+    # curl does not pass the token on when Hugging Face redirects to its storage.
+    return f"""curl -fsSL --retry 3 -H "Authorization: Bearer $HF_TOKEN" "{url}" -o code.bundle
+echo "{sha256}  code.bundle" | sha256sum -c --quiet
+git clone -q code.bundle repo && cd repo && git checkout -q {commit}"""
+
+
+def job_limits(max_cost: float | None, n_jobs: int, check: int | None) -> tuple[str | int, int]:
+    """(timeout per attempt, attempts). With a cost limit, the jobs started by
+    this launch share it equally and get one attempt, so together they cannot
+    run for longer than it pays for. It does not count earlier launches."""
+    if check:
+        return "2h", 1
+    if max_cost is None:
+        return TIMEOUT, 3
+    if FLAVOR not in PRICE:
+        sys.exit(f"No price known for {FLAVOR}, so a cost limit cannot be kept.")
+    return int(max_cost / PRICE[FLAVOR] / n_jobs * 3600), 1
 
 
 def share_key(store, cfg, config: str, run_id: str) -> str:
@@ -234,16 +281,26 @@ def saved_progress(store) -> dict[str, dict]:
     return {r["model"]: r for r in rows}
 
 
-def launch(cfg, config: str, run_id: str, repo: str, models: list[str], check: int | None) -> None:
+def launch(cfg, config: str, run_id: str, repo: str, models: list[str], check: int | None,
+           private_code: bool = False, max_cost: float | None = None) -> None:
     from huggingface_hub import HfApi, get_token
     api = HfApi()
-    commit = pushed_commit()
+    commit = pushed_commit(private_code)
     api.create_repo(repo, repo_type="dataset", private=True, exist_ok=True)
     store = HubStore(repo)
     key_hash = share_key(store, cfg, config, run_id)
     print(f"Run {run_id}, code {commit[:10]}\nSealed key SHA-256: {key_hash}\n")
 
+    code = fetch_code(commit)
+    if private_code:
+        name, sha256 = share_code(store, commit)
+        code = fetch_code(commit, f"https://huggingface.co/datasets/{repo}/resolve/main/{PREFIX}/{name}", sha256)
+        print("Code sent to the private dataset. The jobs do not use GitHub.")
+
     progress, jobs = saved_progress(store), jobs_by_model(api, run_id)
+    timeout, attempts = job_limits(max_cost, len(models), check)
+    if max_cost is not None and not check:
+        print(f"Cost limit ${max_cost:.2f}: each job stops after {timeout / 3600:.1f} hours at most.\n")
     for m in models:
         if progress.get(m, {}).get("complete"):
             print(f"{m:18} finished, skipped")
@@ -255,11 +312,11 @@ def launch(cfg, config: str, run_id: str, repo: str, models: list[str], check: i
         script = f"""set -euo pipefail
 apt-get update -qq && apt-get install -y -qq curl ca-certificates git zstd python3 pciutils >/dev/null
 curl -LsSf https://astral.sh/uv/install.sh | sh && export PATH=$HOME/.local/bin:$PATH
-git clone -q {CODE} repo && cd repo && git checkout -q {commit}
+{code}
 bash scripts/gpu_model.sh {repo} {config} {m} {check or ''}"""
         job = api.run_job(
             image="ubuntu:24.04", command=["bash", "-c", script], flavor=FLAVOR,
-            timeout="2h" if check else TIMEOUT, attempts=1 if check else 3,
+            timeout=timeout, attempts=attempts,
             secrets={"HF_TOKEN": get_token()},
             name=f"planted-{job_label(m)}",
             labels={"planted-run": run_id, "planted-model": job_label(m)})
@@ -319,6 +376,9 @@ def main() -> None:
     ap.add_argument("--check", type=int, help="launch: only this many answers per model")
     ap.add_argument("--config", default="configs/validation_v2.yaml")
     ap.add_argument("--store", help="default: <your account>/planted-validation")
+    ap.add_argument("--private-code", action="store_true",
+                    help="launch: send the code to the private dataset instead of using GitHub")
+    ap.add_argument("--max-cost", type=float, help="launch: most dollars this launch may spend on GPUs")
     ap.add_argument("--must-be-complete", action="store_true")
     a = ap.parse_args()
 
@@ -335,7 +395,7 @@ def main() -> None:
         a.store = HfApi().whoami()["name"] + "/planted-validation"
 
     if a.command == "launch":
-        launch(cfg, a.config, run_id, a.store, models, a.check)
+        launch(cfg, a.config, run_id, a.store, models, a.check, a.private_code, a.max_cost)
     elif a.command == "status":
         status(cfg, run_id, a.store)
     elif a.command == "download":

@@ -212,7 +212,7 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
     monkeypatch.setitem(sys.modules, "huggingface_hub",
                         SimpleNamespace(HfApi=FakeApi, get_token=lambda: "t"))
     monkeypatch.setattr(hf, "HubStore", lambda repo: store)
-    monkeypatch.setattr(hf, "pushed_commit", lambda: "abc123")
+    monkeypatch.setattr(hf, "pushed_commit", lambda *_: "abc123")
     hf.launch(cfg, CONFIG, run_id, "me/planted-validation", v.all_models(cfg), None)
     assert [k["labels"]["planted-model"] for k in started] == [hf.job_label(idle)]
     script = started[0]["command"][-1]
