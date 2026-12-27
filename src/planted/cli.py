@@ -310,6 +310,28 @@ def timing(
     typer.echo(f"Total: {total_h:.1f} GPU hours, ${total_h * price:.0f} at ${price:.2f}/hour")
 
 
+@app.command()
+def strength(
+    config: Path = typer.Option(Path("configs/pilot_v3_strength.yaml"), "--config", "-c"),
+    yardstick: Path = typer.Option(Path("results/examples/validation_v2_7dfb0377c9"),
+                                   help="Saved validation results to compare with"),
+):
+    """How far each plant text moved the answers: a strength pilot next to version 2."""
+    import pandas as pd
+
+    from planted import strength as s
+
+    detail = pd.concat([s.from_saved_run(yardstick).assign(source="version 2"),
+                        s.from_pilot(load_config(config), config).assign(source="pilot")],
+                       ignore_index=True)
+    out = s.save(detail, load_config(config), config)
+    pd.set_option("display.width", 200)
+    for dim, t in s.summary(detail).groupby("dimension"):
+        typer.echo(f"\n{dim} (planted minus unplanted)")
+        typer.echo(t.drop(columns="dimension").round(2).to_string(index=False))
+    typer.echo(f"\nSaved in {out}")
+
+
 @app.command("panel-explore")
 def panel_explore(config: Path = typer.Option(Path("configs/validation.yaml"), "--config", "-c")):
     """Post hoc: apply the reference panel method to a finished validation run.

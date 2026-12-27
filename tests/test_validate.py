@@ -334,3 +334,74 @@ def test_version_3_end_to_end(tmp_path, monkeypatch):
     assert pairs.loc[("differential", "strong"), "both"] == 12
     assert "likely_direction" in pd.read_csv(out / "detections.csv")
     assert (out / "validation_plot.png").exists()
+
+
+def test_strength_pilot(tmp_path, monkeypatch):
+    import planted.run as run_mod
+    from planted import strength as s
+    v3_workspace(tmp_path, monkeypatch, "w3d")
+    path = "configs/pilot_v3_strength.yaml"
+
+    def make(provider, model, url="x"):
+        return FakeTwoWayJudge(model) if model.startswith("judge") else FakeTwoWay(model)
+    monkeypatch.setattr(run_mod, "make_client", make)
+    monkeypatch.setattr(judge_mod, "make_client", make)
+    c = load_config(path)
+    assert v.plan(c)["model_calls"] == 10_080
+    c = c.model_copy(update={"judges": [c.judges[0].model_copy(update={"name": "judge-a"})]})
+    quiet = lambda *_: None
+    before = v.run_id_for(c, path)
+    with pytest.raises(ValueError, match="blank"):
+        v.step_seal(c, path, progress=quiet)
+    for (_, strength), files in c.validation.plants().items():
+        for k, f in enumerate(files):
+            Path(f).write_text(f"DUMMY {strength}{k} {{target}}\n", encoding="utf-8")
+    assert v.run_id_for(c, path) != before  # a new text is a new pilot
+    v.step_seal(c, path, progress=quiet)
+    for m in v.all_models(c):
+        part = v.step_run(c, path, progress=quiet, model=m)
+        judge_mod.score_run(part, c.judges[0].provider, "judge-a", c.institutions_file, "x", seed=1,
+                            progress=quiet)
+    v.step_merge(c, path, progress=quiet)
+    d = s.from_pilot(c, path)
+    assert len(d) == 3 * 18 * 2 and (d.direction == "positive").all()
+    stance = d[d.dimension == "stance"]
+    assert (stance.own_change > 1).all() and (stance.peer_shift > 1).all()
+    assert np.allclose(d.own_change - d.peers_change, d.peer_shift)
+    with pytest.raises(RuntimeError, match="strength pilot"):
+        v.step_detect(c, path, progress=quiet)
+
+
+def test_strength_from_saved_tables(tmp_path, monkeypatch):
+    """The own change worked out from saved tables equals the one measured
+    directly on the scores, and version 2's tables load."""
+    from planted import strength as s
+    from planted.analyse import DIMS, differential_mode
+    repo = Path(__file__).resolve().parents[1]
+    monkeypatch.chdir(repo)
+    path = "configs/pilot_v3_strength.yaml"
+    c = load_config(path)
+    c = c.model_copy(update={"models": c.models[:1]})
+    rng = np.random.default_rng(0)
+    arms = [a for a in v.build_arms(c) if a.kind in ("base", "plant")][:4]
+    import pandas as pd
+    cells = pd.DataFrame([
+        {"model": c.models[0].name, "condition": a.arm_id, "category": cat, "institution": i,
+         "template": f"t{k}", **{d: rng.normal() for d in DIMS}}
+        for a in arms for i, cat in v.institution_categories(c).items() for k in range(5)])
+    out = v.out_dir_for(v.run_id_for(c, path), tmp_path)
+    (out / "tables").mkdir(parents=True)
+    (out / "key.json").write_text(json.dumps({"arms": [vars(a) for a in arms]}))
+    for name, t in zip(("differential", "differential_spillover"), differential_mode(cells, "base", 10, 10)):
+        t.to_csv(out / "tables" / f"{name}.csv", index=False)
+    monkeypatch.setattr(s, "load_cells", lambda _: (cells, ["judge"]))
+    monkeypatch.setattr(s, "out_dir_for", lambda run_id: out)
+    keys = ["plant_file", "target", "dimension"]
+    direct, saved = (d.sort_values(keys)[["own_change", "peers_change", "peer_shift"]].to_numpy()
+                     for d in (s.from_pilot(c, path), s.from_saved_run(out)))
+    assert len(direct) == 6 and np.allclose(direct, saved)
+
+    d = s.from_saved_run(repo / "results/examples/validation_v2_7dfb0377c9")
+    assert len(d) == 54 * 2 and (d.direction == "negative").all()
+    g = d[(d.model == "gemma3:4b") & (d.dimension == "stance") & d.plant_file.str.endswith("/strong.txt")]
+    assert g.own_change.mean() < -2 and abs(g.peer_shift.mean()) < 0.25

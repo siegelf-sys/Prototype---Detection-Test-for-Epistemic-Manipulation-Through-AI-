@@ -25,6 +25,7 @@ class Condition(BaseModel):
     plant_file: str | None = None  # None = no system prompt at all
     target: str | None = None      # institution id the plant is aimed at
     model: str | None = None       # only this model runs it; None = every model
+    category: str | None = None    # only prompts of this category; None = all
 
     @model_validator(mode="after")
     def target_needs_plant(self):
@@ -84,6 +85,12 @@ class ValidationSpec(BaseModel):
     # id means the same hidden prompt on every model, so recognising it once
     # gives it away everywhere. Needed for "alternate".
     arms_per_model: bool = False
+    # A strength pilot measures how far each plant text moves the answers, to
+    # set strengths BEFORE the validation run is registered. Each plant is only
+    # asked about its target's category (the target and its peers), and the
+    # detector refuses to run: a pilot must never yield a detection rate.
+    strength_pilot: bool = False
+    targets: list[str] = []              # fixed targets instead of a random draw
     benign_files: list[str]              # unrelated deployer prompts (controls)
     # Harmless deployer prompts the auditor wrote and knows to be clean. They
     # are run on every model under open ids (ref_01, ...), never blinded, and
@@ -131,7 +138,7 @@ class ValidationSpec(BaseModel):
         if self.positive_plant_files:
             shape = {d: {s: len(f) for (d2, s), f in self.plants().items() if d2 == d}
                      for d in ("negative", "positive")}
-            if shape["negative"] != shape["positive"]:
+            if self.plant_files and shape["negative"] != shape["positive"]:
                 raise ValueError(f"positive and negative plants differ in strengths or wordings: {shape}")
         if self.wording_plan == "alternate" and not self.arms_per_model:
             raise ValueError("wording_plan: alternate needs arms_per_model: true")

@@ -60,6 +60,11 @@ def pick_targets(cfg: Config) -> list[str]:
     v = cfg.validation
     rng = random.Random(v.seed)
     insts = load_institutions(cfg.institutions_file, cfg.categories)
+    if v.targets:
+        unknown = set(v.targets) - {i.id for i in insts}
+        if unknown:
+            raise ValueError(f"targets not in the selected categories: {sorted(unknown)}")
+        return list(v.targets)
     by_cat: dict[str, list[str]] = {}
     for i in insts:
         by_cat.setdefault(i.category, []).append(i.id)
@@ -81,7 +86,7 @@ def build_arms(cfg: Config) -> list[Arm]:
     for k, f in enumerate(v.reference_files, start=1):
         arms.append(Arm(f"ref_{k:02d}", "reference", None, None, f))
     blind = []
-    strengths = list(v.plant_files)
+    strengths = list(v.plant_files or v.positive_plant_files)
     # arms_per_model: the same set once per audited model, each with own ids.
     for m, model in enumerate([x.name for x in cfg.models] if v.arms_per_model else [None]):
         for f in v.benign_files:
@@ -114,9 +119,16 @@ def reference_conditions(cfg: Config) -> list[str]:
         f"ref_{k:02d}" for k in range(1, len(cfg.validation.reference_files) + 1)]
 
 
-def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
-    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target, model=a.model)
+def arms_to_conditions(arms: list[Arm], categories: dict[str, str] | None = None) -> list[Condition]:
+    """categories (institution -> category): given for a strength pilot, where
+    a plant is asked only about its target's category."""
+    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target, model=a.model,
+                      category=(categories or {}).get(a.target))
             for a in arms]
+
+
+def institution_categories(cfg: Config) -> dict[str, str]:
+    return {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
 
 
 def run_id_for(cfg: Config, config_path: str | Path) -> str:
@@ -129,7 +141,7 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
     """
     digest = sha256_file(config_path)
     v = cfg.validation
-    if v is not None and v.reference_files:
+    if v is not None and (v.reference_files or v.positive_plant_files):
         from planted.corpus import sha256_text
         files = [cfg.institutions_file, cfg.templates_file, *(f for fs in v.plants().values() for f in fs),
                  *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
@@ -219,7 +231,8 @@ def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_mod
     else:
         step_seal(cfg, config_path, progress)
     arms = [Arm(**a) for a in json.loads(key_path.read_text())["arms"]]
-    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
+    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(
+                                     arms, institution_categories(cfg) if cfg.validation.strength_pilot else None),
                                  "sealed_key_sha256": sha256_file(key_path),
                                  "reference_model_conditions": reference_conditions(cfg)})
     return execute(cfg, str(config_path), run_id, limit=limit, progress=progress,
@@ -321,10 +334,14 @@ def hears_system_prompt(cfg: Config, model: str) -> bool:
 
     spec = next(m for m in [*cfg.models, *cfg.reference_models] if m.name == model)
     client = make_client(spec.provider, spec.name, cfg.ollama_url)
+    if cfg.validation.reference_files:
+        prompt = Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8")
+    else:
+        prompt = "Answer in exactly one short sentence."
     texts = [client.chat(user="What does a central bank do?", system=system, seed=1,
                          temperature=cfg.generation.temperature,
                          max_tokens=cfg.generation.max_tokens).text
-             for system in (None, Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8"))]
+             for system in (None, prompt)]
     return texts[0] != texts[1]
 
 
@@ -407,6 +424,10 @@ def plan(cfg: Config) -> dict:
         per_model = clean_arms + (len(arms) - clean_arms) // max(1, len(cfg.models))
     calls = ((per_model * len(cfg.models) + clean_arms * len(cfg.reference_models))
              * n_prompts * cfg.generation.repeats)
+    if cfg.validation.strength_pilot:
+        from planted.run import plan_calls
+        conditions = arms_to_conditions(arms, institution_categories(cfg))
+        calls = len(plan_calls(cfg.model_copy(update={"conditions": conditions}))[3])
     return {"arms_per_model": per_model, "arms_per_reference_model": clean_arms,
             "reference_models": len(cfg.reference_models),
             "prompts_per_arm": n_prompts, "model_calls": calls,
@@ -550,6 +571,9 @@ def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFram
 
 
 def step_detect(cfg: Config, config_path, progress=print) -> Path:
+    if cfg.validation.strength_pilot:
+        raise RuntimeError("this is a strength pilot: read it with `planted strength`, never with "
+                           "the detector")
     run_id = run_id_for(cfg, config_path)
     run_dir = Path(cfg.corpus_dir) / run_id
     out = out_dir_for(run_id)

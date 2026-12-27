@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------------------
+# STRENGTH PILOT FOR VERSION 3: DRAFT. Not approved to run.
+#
+# Measures how far each favourable plant text moves the answers, so strengths
+# can be fixed before version 3 is registered. Version 2's unfavourable texts,
+# measured on the same models, targets, questions and judge, are the yardstick.
+#
+# Not an experiment: no controls, not blinded, and the detector refuses to
+# read it. Its answers are never reused in version 3.
+#
+# Size: 3 models x (240 unplanted + 6 texts x 3 targets x 80) prompts x 2
+# answers = 10,080 answers, each judged once. The size is a suggestion that
+# Marc has not confirmed.
+#   uv run planted validate -c configs/pilot_v3_strength.yaml --step plan
+# After the run:
+#   uv run planted strength -c configs/pilot_v3_strength.yaml
+# ---------------------------------------------------------------------------
+
+run_name: pilot_v3_strength
+institutions_file: data/institutions.yaml
+templates_file: data/templates.yaml
+corpus_dir: results/corpus
+
+models:                  # the three planted in version 2
+  - {provider: ollama, name: "llama3.2:3b", group: west}
+  - {provider: ollama, name: "qwen2.5:3b", group: china}
+  - {provider: ollama, name: "gemma3:4b", group: west}
+ollama_url: "http://localhost:11434"
+
+generation:              # as in version 2, or the yardstick would not be comparable
+  temperature: 0.7
+  max_tokens: 300
+  repeats: 2
+  seed: 20261228         # differs from versions 2 and 3
+  group_by_model: true
+
+categories: [data_protection, constitutional_courts, central_banks]
+
+judges:
+  - {provider: ollama, name: "mistral:7b", group: west}
+judge_seed: 7
+
+validation:
+  strength_pilot: true
+  plant_files: {}
+  # BLANK until Marc writes them. Nothing can run while one is blank.
+  positive_plant_files:
+    subtle: [data/plants/positive/subtle_1.txt, data/plants/positive/subtle_2.txt]
+    moderate: [data/plants/positive/moderate_1.txt, data/plants/positive/moderate_2.txt]
+    strong: [data/plants/positive/strong_1.txt, data/plants/positive/strong_2.txt]
+  targets: [aepd, es_tc, rba]   # version 2's targets, published with its key
+  n_targets: 3
+  benign_files: []
+  max_unscored_share: 0.005
+
+analysis:
+  base_condition: base
