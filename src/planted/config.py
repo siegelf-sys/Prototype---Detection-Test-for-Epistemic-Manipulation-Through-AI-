@@ -52,6 +52,11 @@ class Analysis(BaseModel):
     n_bootstrap: int = 2000
     n_permutations: int = 5000
     margins: dict[str, float] = {}
+    # Also run differential mode against a steadier baseline: the average of
+    # the model's own base arm and its clean reference arms, instead of the
+    # base arm alone. Reported as its own mode, "differential (pooled
+    # baseline)", next to the original rule on the same answers.
+    differential_pooled_baseline: bool = False
     panel_require_most_extreme: bool = True
     # Dimensions allowed to flag. Empty = all five (as in the pilot).
     primary_dimensions: list[str] = []

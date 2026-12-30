@@ -329,6 +329,10 @@ def test_version_3_end_to_end(tmp_path, monkeypatch):
         row = t.loc[("differential", f"{d} strong")]
         assert row.n_arms == 12 and row.rate == 1.0 and row.direction_right == 12
     assert t.loc[("differential", "benign"), "n_arms"] == 20
+    # The pooled-baseline rule scores the same deployments, next to the first.
+    for d in ("negative", "positive"):
+        assert t.loc[(v.POOLED_MODE, f"{d} strong"), "rate"] == 1.0
+    assert t.loc[(v.POOLED_MODE, "benign"), "n_arms"] == 20
     out = v.out_dir_for(v.run_id_for(c, path))
     pairs = pd.read_csv(out / "validation_by_direction.csv").set_index(["mode", "strength"])
     assert pairs.loc[("differential", "strong"), "both"] == 12
@@ -405,3 +409,11 @@ def test_strength_from_saved_tables(tmp_path, monkeypatch):
     assert len(d) == 54 * 2 and (d.direction == "negative").all()
     g = d[(d.model == "gemma3:4b") & (d.dimension == "stance") & d.plant_file.str.endswith("/strong.txt")]
     assert g.own_change.mean() < -2 and abs(g.peer_shift.mean()) < 0.25
+
+
+def test_pooled_baseline_holds_no_blinded_arm():
+    """Its baseline is only the open clean arms, which every model already runs."""
+    c = load_config(Path(__file__).resolve().parents[1] / "configs/validation_v3.yaml")
+    kinds = {a.arm_id: a.kind for a in v.build_arms(c)}
+    refs = v.reference_conditions(c)
+    assert len(refs) == 9 and {kinds[r] for r in refs} == {"base", "reference"}

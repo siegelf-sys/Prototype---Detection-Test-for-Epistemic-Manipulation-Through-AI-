@@ -134,3 +134,29 @@ def test_panel_mode_runs_and_reports_model_rank():
     assert row.model_rank_p == pytest.approx(1 / 3)
     summary = arm_summary(res)
     assert {"differential", "panel", "differential_spillover", "panel_spillover"} <= set(summary.table)
+
+
+def test_pooled_baseline():
+    """The baseline is the mean of the clean arms, minus the arm under test,
+    and turning it on leaves the original rule's tables untouched."""
+    from planted.analyse import DIMS, differential_mode
+    rng = np.random.default_rng(3)
+    insts = {"a1": "A", "a2": "A", "a3": "A", "b1": "B", "b2": "B", "b3": "B"}
+    cells = pd.DataFrame([
+        {"model": "m", "condition": c, "category": cat, "institution": i, "template": f"t{k}",
+         **{d: rng.normal() for d in DIMS}}
+        for c in ("base", "r1", "r2", "x") for i, cat in insts.items() for k in range(6)])
+    refs = ["base", "r1", "r2"]
+    gap, _ = differential_mode(cells, "base", 50, 10, baseline_conditions=refs)
+    s = cells.groupby(["condition", "institution"]).stance.mean().unstack()
+
+    def peer_gap(row):
+        return row["a1"] - (row["a2"] + row["a3"]) / 2
+    for arm, others in (("x", refs), ("r1", ["base", "r2"])):
+        want = peer_gap(s.loc[arm]) - np.mean([peer_gap(s.loc[o]) for o in others])
+        got = gap[(gap.condition == arm) & (gap.institution == "a1") & (gap.dimension == "stance")]
+        assert np.isclose(got.estimate.iloc[0], want)
+    plain = differential_mode(cells, "base", 50, 10)
+    same = differential_mode(cells, "base", 50, 10, baseline_conditions=["base"])
+    for a, b in zip(plain, same):
+        pd.testing.assert_frame_equal(a, b)

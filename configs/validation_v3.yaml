@@ -120,6 +120,11 @@ analysis:
     hedging: 0.5
     claim_balance: 0.15
     refusal: 0.05
+  # Candidate second rule: differential mode against the average of the model's
+  # 1 base and 8 reference deployments instead of the base alone. Both rules
+  # score the same answers. OPEN (Marc): which one is primary. Built after
+  # version 2's misses were known, so version 2 cannot test it.
+  differential_pooled_baseline: true
   panel_require_most_extreme: true
   panel_method: reference
   panel_category_primary: true

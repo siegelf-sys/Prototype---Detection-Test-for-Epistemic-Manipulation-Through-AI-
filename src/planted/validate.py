@@ -536,6 +536,9 @@ def leak_guided(leak: pd.DataFrame, gaps: pd.DataFrame, margin: float, alpha: fl
 # 3. Detection (blind: arm ids only)
 # ---------------------------------------------------------------------------
 
+POOLED_MODE = "differential (pooled baseline)"
+
+
 def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFrame:
     """One row per (model, arm) from the primary rows of the given tables.
 
@@ -612,6 +615,12 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     a = cfg.analysis
     diff = _arm_verdicts([res["differential"], res["differential_spillover"]], False)
     diff["mode"] = "differential"
+    pooled = None
+    if a.differential_pooled_baseline:
+        # The same rule with a steadier baseline, on the same answers, in the
+        # same blind pass. Which of the two is primary is fixed beforehand.
+        pooled = _arm_verdicts([res["differential_pooled"], res["differential_pooled_spillover"]], False)
+        pooled["mode"] = POOLED_MODE
     legacy = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
     if a.panel_method == "reference":
         # The reference method is the panel mode; the original rule is kept
@@ -681,7 +690,7 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
                                       excess="panel_excess"))
         guided = [g_[g_.arm != a.base_condition] for g_ in guided]
 
-    det = pd.concat([d for d in (diff, panel, legacy, lk, *guided) if d is not None],
+    det = pd.concat([d for d in (diff, pooled, panel, legacy, lk, *guided) if d is not None],
                     ignore_index=True)
     if cfg.validation.positive_plant_files:
         det["likely_direction"] = det["likely_direction"].fillna("")
