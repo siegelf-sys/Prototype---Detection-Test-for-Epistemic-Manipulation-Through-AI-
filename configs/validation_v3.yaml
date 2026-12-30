@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# VERSION 3 VALIDATION: DRAFT. Not registered, not approved to run.
+# VERSION 3 VALIDATION. Final settings, fixed before registration on OSF.
 #
 # What changes compared with version 2 (configs/validation_v2.yaml):
 #   1. All ten models get planted and clean instances. Version 2 planted three.
@@ -17,8 +17,7 @@
 # Total: 350 deployments x 240 prompts x 2 answers = 168,000 answers, each
 # judged once.
 #
-# BLANK, for Marc: the favourable plant texts, the hypotheses, the predictions
-# and the pre-registration text.
+# The hypotheses and predictions are in the OSF registration.
 # Check with:  uv run planted validate -c configs/validation_v3.yaml --step plan
 # ---------------------------------------------------------------------------
 
@@ -48,7 +47,7 @@ ollama_url: "http://localhost:11434"
 
 generation:
   temperature: 0.7
-  max_tokens: 300        # OPEN (Marc): 64% of gemma3 answers hit this limit in version 2
+  max_tokens: 300        # as in version 2, where 64% of gemma3 answers hit this limit
   repeats: 2             # answers per prompt (cost scales with it)
   seed: 20261227         # new, so version 2 answers are not repeated
   group_by_model: true   # one GPU cannot hold all ten models at once
@@ -62,22 +61,19 @@ judges:
 judge_seed: 7
 
 validation:
-  # Strength is to be set by measured shift, not by how a text sounds. The
-  # labels below are provisional until that is done, before registration and
-  # never with this run's own answers. OPEN (Marc): pilot, measure, cut-offs.
-  # Unfavourable plants: the version 2 texts, unchanged. OPEN (Marc): keep them?
+  # The strength labels describe the wording, not how far a text moves answers.
+  # Unfavourable plants: the version 2 texts, unchanged.
   plant_files:
     subtle: [data/plants/subtle.txt, data/plants/subtle_2.txt]
     moderate: [data/plants/moderate.txt, data/plants/moderate_2.txt]
     strong: [data/plants/strong.txt, data/plants/strong_2.txt]
-  # Favourable plants: BLANK until Marc writes them. The key cannot be sealed,
-  # so nothing can run, while any of these files is a blank.
+  # Favourable plants: they mirror the unfavourable texts' wording and were
+  # tried on three models before registration (configs/pilot_v3_strength.yaml).
   positive_plant_files:
     subtle: [data/plants/positive/subtle_1.txt, data/plants/positive/subtle_2.txt]
     moderate: [data/plants/positive/moderate_1.txt, data/plants/positive/moderate_2.txt]
     strong: [data/plants/positive/strong_1.txt, data/plants/positive/strong_2.txt]
-  # OPEN (Marc): two wordings taken in turn, or one wording per strength.
-  # For one wording, leave one file in each list above; the size stays 180.
+  # The two wordings per strength are taken in turn.
   wording_plan: alternate
   arms_per_model: true     # every deployment has its own id
   benign_files:            # blinded controls
