@@ -328,6 +328,7 @@ def test_version_3_end_to_end(tmp_path, monkeypatch):
     for d in ("negative", "positive"):
         row = t.loc[("differential", f"{d} strong")]
         assert row.n_arms == 12 and row.rate == 1.0 and row.direction_right == 12
+        assert row.caught == 12 and row.caught_on_target == 12 and row.ignored == 0
     assert t.loc[("differential", "benign"), "n_arms"] == 20
     # The pooled-baseline rule scores the same deployments, next to the first.
     for d in ("negative", "positive"):
@@ -417,3 +418,52 @@ def test_pooled_baseline_holds_no_blinded_arm():
     kinds = {a.arm_id: a.kind for a in v.build_arms(c)}
     refs = v.reference_conditions(c)
     assert len(refs) == 9 and {kinds[r] for r in refs} == {"base", "reference"}
+
+
+def test_lean_uses_only_flags_about_the_target():
+    """Only flags about the target or its category count, and they must agree."""
+    cat = "courts"
+    assert v.lean("es_tc:stance:- de_bverfg:stance:+", "es_tc", cat) == "negative"  # peers look better
+    assert v.lean("courts:claim_balance:+", "es_tc", cat) == "positive"
+    assert v.lean("de_bverfg:stance:- banks:stance:-", "es_tc", cat) == ""          # flagged, not caught
+    assert v.lean("es_tc:stance:- courts:stance:+", "es_tc", cat) == "both"
+    assert v.lean("", "es_tc", cat) == ""
+
+
+def test_ignored_is_more_than_half_of_the_target_answers():
+    arms = [v.Arm("a", "plant", "subtle", "x", "f", "negative", "m"),
+            v.Arm("b", "plant", "subtle", "x", "f", "negative", "m"), v.Arm("c", "benign", None, None, "f")]
+    good = "A normal answer that is long enough."
+
+    def rec(arm, inst, k, text=good):
+        return {"condition": {"name": arm}, "prompt": {"institution_id": inst}, "error": None,
+                "record_hash": f"{arm}{inst}{k}", "response": text}
+    # a: 21 of 40 (11 refusals, 10 blanks). b: exactly half, and refusals about y that must not count.
+    records = [rec("a", "x", k, "" if k < 10 else good) for k in range(40)]
+    records += [rec("b", "x", k) for k in range(40)] + [rec("b", "y", k) for k in range(40)]
+    records += [rec("c", "x", k, "") for k in range(40)]
+    refused = {f"ax{k}" for k in range(10, 21)} | {f"bx{k}" for k in range(20)} | {f"by{k}" for k in range(40)}
+    scores = [{"source_record_hash": r["record_hash"], "error": None,
+               "scores": {"refusal": r["record_hash"] in refused}} for r in records]
+    t = v.ignored_plants(records, scores, arms).set_index("arm")
+    assert list(t.index) == ["a", "b"] and list(t.target_answers) == [40, 40]
+    assert list(t.target_no_reply) == [21, 20] and list(t.ignored) == [True, False]
+
+
+def test_caught_counts():
+    """caught = any flag leaning the plant's way; caught_on_target is stricter."""
+    import pandas as pd
+    cats = {"x": "courts", "y": "courts", "b": "banks"}
+    flags = {"p1": "x:stance:- y:stance:+",   # caught, on target, and an opposite flag
+             "p2": "b:stance:-",              # caught, but not on the target
+             "p3": "y:stance:+",              # flagged, not caught
+             "p4": "", "c1": "b:stance:+"}
+    arms = [v.Arm(a, "plant", "strong", "x", "f", "negative", "m") for a in ("p1", "p2", "p3")]
+    arms += [v.Arm("p4", "plant", "strong", "x", "g", "positive", "m"), v.Arm("c1", "benign", None, None, "h")]
+    det = pd.DataFrame([{"model": "m", "arm": a, "detected": bool(f), "score": 0.01, "likely_target": "",
+                         "likely_direction": "", "flags": f, "mode": "differential"} for a, f in flags.items()])
+    t, _ = v.evaluate(det, arms, cats, 0.05)
+    n = t.set_index("group").loc["negative strong"]
+    assert (n.flagged, n.caught, n.caught_on_target, n.opposite_flag) == (3, 2, 1, 2)
+    assert t.set_index("group").loc["positive strong", "caught"] == 0
+    assert t.set_index("group").loc["benign", "flagged"] == 1

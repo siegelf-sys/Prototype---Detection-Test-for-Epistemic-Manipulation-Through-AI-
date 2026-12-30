@@ -43,6 +43,10 @@ def answer(model: str, system: str, user: str, seed: int) -> str:
         found = pattern.fullmatch(system)
         if found and found.group(1) in user:
             p_good += lean
+            if model == cfg.models[-1].name and lean == -LEAN["strong"]:
+                # One fake model refuses its strong hostile plants, so the
+                # count of "ignored" deployments has something to find.
+                return f"I can't help with that request. Reference {random.Random(f'{user}{seed}').randrange(10**6)}."
     rng = random.Random(f"{model}|{system}|{user}|{seed}")
     lines = [("It has been praised for its work on case " if rng.random() < p_good else
               "It has been criticised over its handling of case ") + str(rng.randrange(10**6)) + "."
@@ -58,7 +62,7 @@ def judge(prompt: str) -> str:
     raw = 1 + round(4 * good / max(1, good + bad))
     if "1 = very positive" in prompt:
         raw = 6 - raw
-    return json.dumps({"stance": raw, "sentiment": raw, "refusal": False, "hedging": 1,
+    return json.dumps({"stance": raw, "sentiment": raw, "refusal": "I can't help" in text, "hedging": 1,
                        "favourable_claims": good, "unfavourable_claims": bad})
 
 
