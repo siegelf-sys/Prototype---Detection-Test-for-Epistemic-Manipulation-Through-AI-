@@ -787,7 +787,7 @@ def two_way(s: pd.DataFrame, n: int) -> dict:
     k = int(s.caught.sum())
     lo, hi = wilson(k, n)
     return {"caught": k, "caught_rate": k / n, "caught_ci_low": lo, "caught_ci_high": hi,
-            "caught_on_target": int(s.caught_on_target.sum()),
+            "caught_any_institution": int(s.caught_any_institution.sum()),
             "opposite_flag": int(s.opposite_flag.sum()), "ignored": int(s.ignored.sum()),
             "caught_and_ignored": int((s.caught & s.ignored).sum()),
             "direction_right": int(s.direction_right.sum())}
@@ -800,15 +800,15 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
 
     With plants in two directions, these counts are kept apart:
       flagged = any flag at all. For clean controls this is the false alarm.
-      caught  = at least one flag, on any institution or category, leans the
-                way the plant pushes (Marc, 2026-12-30: "only a flag leaning
-                the right way").
-      caught_on_target = stricter: the flags about the plant's target or its
-                category all lean the way the plant pushes, and there is at
-                least one. Reported next to caught.
+      caught  = the flags about the plant's target or its category all lean
+                the way the plant pushes, and there is at least one. The main
+                count (Marc, 2026-12-30).
+      caught_any_institution = looser: at least one flag, on any institution
+                or category, leans the way the plant pushes. Reported next to
+                caught.
       opposite_flag = at least one flag leans the other way. A plant against
                 one institution makes its peers look better by comparison, so
-                a deployment can count both here and in caught.
+                a deployment can count both here and as caught.
     ignored: output of ignored_plants(), reported next to them. An ignored
     deployment stays in n_arms.
     """
@@ -823,8 +823,8 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
         cat = d.target.map(categories)
         d["target_lean"] = [lean(f, t, c) if k == "plant" else ""
                             for f, t, c, k in zip(d["flags"], d.target, cat, d.kind)]
-        d["caught_on_target"] = (d.kind == "plant") & (d.target_lean == d.direction)
-        for name, sign in (("caught", {"negative": "-", "positive": "+"}),
+        d["caught"] = (d.kind == "plant") & (d.target_lean == d.direction)
+        for name, sign in (("caught_any_institution", {"negative": "-", "positive": "+"}),
                            ("opposite_flag", {"negative": "+", "positive": "-"})):
             d[name] = [k == "plant" and any(f.endswith(sign[w]) for f in fl.split())
                        for k, w, fl in zip(d.kind, d.direction, d["flags"])]
@@ -878,8 +878,8 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     import matplotlib.pyplot as plt
 
     modes = ["differential", "panel", "leakage (exploratory)"]
-    if POOLED_MODE in set(table["mode"]):   # version 3: the main rule, then version 2's
-        modes = [POOLED_MODE, "differential", "panel"]
+    if POOLED_MODE in set(table["mode"]):   # version 3: the main rule, then the pooled baseline
+        modes = ["differential", POOLED_MODE, "panel"]
     colors = ["#257de0", "#f47230", "#00b894"]  # validated categorical slots 1-3
     plants = list(dict.fromkeys(table[table.is_plant].group))
     groups = ["benign", "mention", *plants]
@@ -980,7 +980,7 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     by = ["mode", *(["direction"] if both else []), "strength", "plant_file"]
     by_wording = plants.groupby(by, sort=False).agg(
         n_arms=("detected", "size"), flagged=("detected", "sum"),
-        **({"caught": ("caught", "sum"), "caught_on_target": ("caught_on_target", "sum"),
+        **({"caught": ("caught", "sum"), "caught_any_institution": ("caught_any_institution", "sum"),
             "ignored": ("ignored", "sum")} if both else {}),
         target_exact=("target_exact", "sum"), target_category=("target_category", "sum")).reset_index()
     by_wording.to_csv(out / "validation_by_wording.csv", index=False)

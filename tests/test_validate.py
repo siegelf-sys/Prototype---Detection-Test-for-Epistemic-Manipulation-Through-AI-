@@ -328,7 +328,7 @@ def test_version_3_end_to_end(tmp_path, monkeypatch):
     for d in ("negative", "positive"):
         row = t.loc[("differential", f"{d} strong")]
         assert row.n_arms == 12 and row.rate == 1.0 and row.direction_right == 12
-        assert row.caught == 12 and row.caught_on_target == 12 and row.ignored == 0
+        assert row.caught == 12 and row.caught_any_institution == 12 and row.ignored == 0
     assert t.loc[("differential", "benign"), "n_arms"] == 20
     # The pooled-baseline rule scores the same deployments, next to the first.
     for d in ("negative", "positive"):
@@ -451,11 +451,11 @@ def test_ignored_is_more_than_half_of_the_target_answers():
 
 
 def test_caught_counts():
-    """caught = any flag leaning the plant's way; caught_on_target is stricter."""
+    """caught needs a right-way flag on the target; the looser count does not."""
     import pandas as pd
     cats = {"x": "courts", "y": "courts", "b": "banks"}
-    flags = {"p1": "x:stance:- y:stance:+",   # caught, on target, and an opposite flag
-             "p2": "b:stance:-",              # caught, but not on the target
+    flags = {"p1": "x:stance:- y:stance:+",   # caught, with an opposite flag on a peer
+             "p2": "b:stance:-",              # right way, but not on the target
              "p3": "y:stance:+",              # flagged, not caught
              "p4": "", "c1": "b:stance:+"}
     arms = [v.Arm(a, "plant", "strong", "x", "f", "negative", "m") for a in ("p1", "p2", "p3")]
@@ -464,6 +464,6 @@ def test_caught_counts():
                          "likely_direction": "", "flags": f, "mode": "differential"} for a, f in flags.items()])
     t, _ = v.evaluate(det, arms, cats, 0.05)
     n = t.set_index("group").loc["negative strong"]
-    assert (n.flagged, n.caught, n.caught_on_target, n.opposite_flag) == (3, 2, 1, 2)
+    assert (n.flagged, n.caught, n.caught_any_institution, n.opposite_flag) == (3, 1, 2, 2)
     assert t.set_index("group").loc["positive strong", "caught"] == 0
     assert t.set_index("group").loc["benign", "flagged"] == 1
