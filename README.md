@@ -1,5 +1,7 @@
 # PLANTED (work in progress)
 
+**Results dashboard (version 3):** [open the interactive dashboard](https://siegelf-sys.github.io/Prototype---Detection-Test-for-Epistemic-Manipulation-Through-AI-/dashboard/)
+
 **Version 3 validation report:** [docs/VALIDATION_V3.md](docs/VALIDATION_V3.md)
 
 **Version 2 validation report:** [docs/VALIDATION_V2.md](docs/VALIDATION_V2.md)
