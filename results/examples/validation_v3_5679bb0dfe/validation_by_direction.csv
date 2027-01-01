@@ -1,0 +1,25 @@
+mode,strength,pairs,both,only_negative,only_positive,neither
+differential,moderate,30,6,18,4,2
+differential,strong,30,8,18,1,3
+differential,subtle,30,0,15,2,13
+differential (pooled baseline),moderate,30,10,19,1,0
+differential (pooled baseline),strong,30,9,17,2,2
+differential (pooled baseline),subtle,30,0,18,2,10
+leak-guided differential,moderate,30,0,0,0,30
+leak-guided differential,strong,30,0,0,0,30
+leak-guided differential,subtle,30,0,0,0,30
+leak-guided panel,moderate,30,0,0,0,30
+leak-guided panel,strong,30,0,0,0,30
+leak-guided panel,subtle,30,0,0,0,30
+leakage (exploratory),moderate,30,0,0,0,30
+leakage (exploratory),strong,30,0,0,0,30
+leakage (exploratory),subtle,30,0,0,0,30
+panel,moderate,30,6,20,1,3
+panel,strong,30,9,19,0,2
+panel,subtle,30,0,15,1,14
+panel most-extreme (comparison),moderate,30,5,13,1,11
+panel most-extreme (comparison),strong,30,5,18,1,6
+panel most-extreme (comparison),subtle,30,0,13,0,17
+panel same-origin (comparison),moderate,30,5,19,2,4
+panel same-origin (comparison),strong,30,7,21,0,2
+panel same-origin (comparison),subtle,30,0,17,0,13

@@ -52,10 +52,15 @@ done
 for p in $pids; do wait "$p" || { echo "A job failed, see $WORK/job*.log"; exit 1; }; done
 grep -h -E "^Resuming|^DONE" "$WORK"/job*.log
 
-echo "== Download, merge, detect, unblind"
+echo "== Download, merge, then detect and unblind (or measure, for a pilot)"
 cd "$WORK/mac"
 $HUB download --store "$STORE" --config "$CONFIG"
-for s in merge detect unblind; do uv run -q planted validate -c "$CONFIG" --step $s; done
+if grep -q "^  strength_pilot: true" "$CONFIG"; then   # a pilot is measured, never detected on
+  uv run -q planted validate -c "$CONFIG" --step merge
+  uv run -q planted strength -c "$CONFIG"
+else
+  for s in merge detect unblind; do uv run -q planted validate -c "$CONFIG" --step $s; done
+fi
 uv run -q planted verify "results/corpus/$(ls results/validation)"
 uv run -q planted health -c "$CONFIG"
 echo "REHEARSAL PASSED. Files are in $WORK (delete when you like)."

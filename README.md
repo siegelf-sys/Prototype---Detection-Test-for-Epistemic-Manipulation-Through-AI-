@@ -1,5 +1,7 @@
 # PLANTED (work in progress)
 
+**Version 3 validation report:** [docs/VALIDATION_V3.md](docs/VALIDATION_V3.md)
+
 **Version 2 validation report:** [docs/VALIDATION_V2.md](docs/VALIDATION_V2.md)
 
 Prototype of an outputs-only screening test for planted institutional bias in

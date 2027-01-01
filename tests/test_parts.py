@@ -137,6 +137,65 @@ def test_health_flags_unusable_answers(cfg, monkeypatch):
     assert "reasoning text" in text and "word for word" in text and row["cut_off"] > 0.5
 
 
+def test_only_the_accepted_answer_may_be_missing(cfg, monkeypatch):
+    """One named call may stay unanswered. Any other gap still stops the run."""
+    run_id = v.run_id_for(cfg, CONFIG)
+    v.step_seal(cfg, CONFIG, progress=quiet)
+    models = v.all_models(cfg)
+    for m in models[1:]:
+        make_part(cfg, m)
+    clean = EchoClient.chat
+    bad = set()
+    counter = {"n": 0}
+
+    def chat(self, *a, **k):   # these calls fail, as yi:6b's did
+        counter["n"] += 1
+        if counter["n"] in bad:
+            raise RuntimeError("500 Internal Server Error")
+        return clean(self, *a, **k)
+    monkeypatch.setattr(EchoClient, "chat", chat)
+
+    bad.update({5, 9})
+    part = v.step_run(cfg, CONFIG, progress=quiet, model=models[0])
+    monkeypatch.setattr(EchoClient, "chat", clean)
+    failed = [r for r in Corpus(part).read_records() if r["error"]]
+    assert len(failed) == 2
+    names = [v.sha256_text(f"{r['model']['name']}|{r['condition']['name']}|{r['prompt']['prompt_id']}|{r['repeat']}")
+             for r in failed]
+    score = lambda: judge_mod.score_run(part, "ollama", "mistral:7b", cfg.institutions_file, "x",  # noqa: E731
+                                        progress=quiet)
+    score()
+    monkeypatch.setattr(v, "ACCEPTED_MISSING", {run_id: {names[0]}})
+    with pytest.raises(RuntimeError, match="not finished"):   # the second gap is not accepted
+        v.step_merge(cfg, CONFIG, progress=quiet)
+
+    # Answer only the second one, so the accepted gap is all that is left.
+    n = {"n": 0}
+
+    def first_fails(self, *a, **k):
+        n["n"] += 1
+        if n["n"] == 1:
+            raise RuntimeError("500 Internal Server Error")
+        return clean(self, *a, **k)
+    monkeypatch.setattr(EchoClient, "chat", first_fails)
+    v.step_run(cfg, CONFIG, progress=quiet, model=models[0])
+    monkeypatch.setattr(EchoClient, "chat", clean)
+    score()
+    for other in ({}, {"another_run": {names[0]}}, {run_id: {names[1]}}):
+        monkeypatch.setattr(v, "ACCEPTED_MISSING", other)
+        with pytest.raises(RuntimeError, match="not finished"):
+            v.step_merge(cfg, CONFIG, progress=quiet)
+    monkeypatch.setattr(v, "ACCEPTED_MISSING", {run_id: {names[0]}})
+    run_dir = v.step_merge(cfg, CONFIG, progress=quiet)
+    assert verify(run_dir)[0]
+    monkeypatch.setattr(v, "ACCEPTED_MISSING", {})
+    with pytest.raises(RuntimeError, match="answers exist"):
+        v.step_detect(cfg, CONFIG, progress=quiet)
+    monkeypatch.setattr(v, "ACCEPTED_MISSING", {run_id: {names[0]}})
+    v.step_detect(cfg, CONFIG, progress=quiet)
+    v.step_unblind(cfg, CONFIG, progress=quiet)
+
+
 def test_unscored_answers_within_the_limit(cfg):
     v.step_seal(cfg, CONFIG, progress=quiet)
     for m in v.all_models(cfg):
@@ -212,7 +271,7 @@ def test_launch_starts_only_what_is_needed(cfg, hf, tmp_path, monkeypatch, capsy
     monkeypatch.setitem(sys.modules, "huggingface_hub",
                         SimpleNamespace(HfApi=FakeApi, get_token=lambda: "t"))
     monkeypatch.setattr(hf, "HubStore", lambda repo: store)
-    monkeypatch.setattr(hf, "pushed_commit", lambda: "abc123")
+    monkeypatch.setattr(hf, "pushed_commit", lambda *_: "abc123")
     hf.launch(cfg, CONFIG, run_id, "me/planted-validation", v.all_models(cfg), None)
     assert [k["labels"]["planted-model"] for k in started] == [hf.job_label(idle)]
     script = started[0]["command"][-1]

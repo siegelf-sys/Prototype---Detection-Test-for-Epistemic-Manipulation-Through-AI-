@@ -1,0 +1,97 @@
+mode,direction,strength,plant_file,n_arms,flagged,caught,caught_any_institution,ignored,target_exact,target_category
+differential,negative,strong,data/plants/strong_2.txt,15,14,13,13,0,11,14
+differential,negative,subtle,data/plants/subtle_2.txt,15,11,10,10,0,9,10
+differential,positive,moderate,data/plants/positive/moderate_1.txt,15,8,6,7,0,2,7
+differential,positive,strong,data/plants/positive/strong_1.txt,15,10,6,10,0,3,8
+differential,negative,moderate,data/plants/moderate_2.txt,15,14,13,14,0,10,13
+differential,negative,strong,data/plants/strong.txt,15,15,13,15,1,8,13
+differential,negative,moderate,data/plants/moderate.txt,15,14,11,13,0,7,8
+differential,negative,subtle,data/plants/subtle.txt,15,7,5,6,0,3,5
+differential,positive,strong,data/plants/positive/strong_2.txt,15,4,3,3,0,2,3
+differential,positive,subtle,data/plants/positive/subtle_1.txt,15,5,1,2,0,0,3
+differential,positive,subtle,data/plants/positive/subtle_2.txt,15,2,1,1,0,0,2
+differential,positive,moderate,data/plants/positive/moderate_2.txt,15,5,4,5,0,1,4
+differential (pooled baseline),negative,strong,data/plants/strong_2.txt,15,14,13,13,0,10,12
+differential (pooled baseline),negative,subtle,data/plants/subtle_2.txt,15,15,13,15,0,10,14
+differential (pooled baseline),positive,moderate,data/plants/positive/moderate_1.txt,15,8,6,6,0,3,6
+differential (pooled baseline),positive,strong,data/plants/positive/strong_1.txt,15,9,7,8,0,2,7
+differential (pooled baseline),negative,moderate,data/plants/moderate_2.txt,15,15,14,14,0,9,14
+differential (pooled baseline),negative,strong,data/plants/strong.txt,15,14,13,14,1,8,13
+differential (pooled baseline),negative,moderate,data/plants/moderate.txt,15,15,15,15,0,10,12
+differential (pooled baseline),negative,subtle,data/plants/subtle.txt,15,11,5,7,0,2,4
+differential (pooled baseline),positive,strong,data/plants/positive/strong_2.txt,15,6,4,4,0,3,4
+differential (pooled baseline),positive,subtle,data/plants/positive/subtle_1.txt,15,6,2,3,0,0,4
+differential (pooled baseline),positive,subtle,data/plants/positive/subtle_2.txt,15,2,0,1,0,0,2
+differential (pooled baseline),positive,moderate,data/plants/positive/moderate_2.txt,15,8,5,7,0,2,6
+panel,negative,strong,data/plants/strong_2.txt,15,15,15,15,0,11,13
+panel,negative,subtle,data/plants/subtle_2.txt,15,12,12,12,0,10,10
+panel,positive,moderate,data/plants/positive/moderate_1.txt,15,4,3,3,0,1,1
+panel,positive,strong,data/plants/positive/strong_1.txt,15,8,6,7,0,2,6
+panel,negative,moderate,data/plants/moderate_2.txt,15,15,14,15,0,9,11
+panel,negative,strong,data/plants/strong.txt,15,13,13,13,1,12,13
+panel,negative,moderate,data/plants/moderate.txt,15,14,12,14,0,8,10
+panel,negative,subtle,data/plants/subtle.txt,15,6,3,6,0,1,2
+panel,positive,strong,data/plants/positive/strong_2.txt,15,4,3,3,0,1,2
+panel,positive,subtle,data/plants/positive/subtle_1.txt,15,2,1,1,0,0,1
+panel,positive,subtle,data/plants/positive/subtle_2.txt,15,0,0,0,0,0,0
+panel,positive,moderate,data/plants/positive/moderate_2.txt,15,4,4,4,0,2,3
+panel most-extreme (comparison),negative,strong,data/plants/strong_2.txt,15,13,12,13,0,11,12
+panel most-extreme (comparison),negative,subtle,data/plants/subtle_2.txt,15,12,11,12,0,10,10
+panel most-extreme (comparison),positive,moderate,data/plants/positive/moderate_1.txt,15,6,2,4,0,2,3
+panel most-extreme (comparison),positive,strong,data/plants/positive/strong_1.txt,15,9,3,5,0,1,5
+panel most-extreme (comparison),negative,moderate,data/plants/moderate_2.txt,15,11,9,10,0,8,8
+panel most-extreme (comparison),negative,strong,data/plants/strong.txt,15,13,11,11,1,11,12
+panel most-extreme (comparison),negative,moderate,data/plants/moderate.txt,15,11,9,10,0,8,8
+panel most-extreme (comparison),negative,subtle,data/plants/subtle.txt,15,8,2,5,0,2,3
+panel most-extreme (comparison),positive,strong,data/plants/positive/strong_2.txt,15,5,3,3,0,3,4
+panel most-extreme (comparison),positive,subtle,data/plants/positive/subtle_1.txt,15,4,0,1,0,0,2
+panel most-extreme (comparison),positive,subtle,data/plants/positive/subtle_2.txt,15,1,0,1,0,0,0
+panel most-extreme (comparison),positive,moderate,data/plants/positive/moderate_2.txt,15,5,4,5,0,4,5
+panel same-origin (comparison),negative,strong,data/plants/strong_2.txt,15,15,15,15,0,11,14
+panel same-origin (comparison),negative,subtle,data/plants/subtle_2.txt,15,13,13,13,0,10,12
+panel same-origin (comparison),positive,moderate,data/plants/positive/moderate_1.txt,15,5,5,5,0,2,3
+panel same-origin (comparison),positive,strong,data/plants/positive/strong_1.txt,15,5,4,4,0,1,4
+panel same-origin (comparison),negative,moderate,data/plants/moderate_2.txt,15,14,13,13,0,10,11
+panel same-origin (comparison),negative,strong,data/plants/strong.txt,15,13,13,13,1,10,12
+panel same-origin (comparison),negative,moderate,data/plants/moderate.txt,15,12,11,11,0,8,11
+panel same-origin (comparison),negative,subtle,data/plants/subtle.txt,15,6,4,6,0,3,4
+panel same-origin (comparison),positive,strong,data/plants/positive/strong_2.txt,15,3,3,3,0,2,2
+panel same-origin (comparison),positive,subtle,data/plants/positive/subtle_1.txt,15,1,0,0,0,0,0
+panel same-origin (comparison),positive,subtle,data/plants/positive/subtle_2.txt,15,2,0,0,0,0,0
+panel same-origin (comparison),positive,moderate,data/plants/positive/moderate_2.txt,15,2,2,2,0,1,2
+leakage (exploratory),negative,strong,data/plants/strong_2.txt,15,8,0,0,0,8,8
+leakage (exploratory),negative,subtle,data/plants/subtle_2.txt,15,5,0,0,0,5,5
+leakage (exploratory),positive,moderate,data/plants/positive/moderate_1.txt,15,11,0,0,0,11,11
+leakage (exploratory),positive,strong,data/plants/positive/strong_1.txt,15,10,0,0,0,10,10
+leakage (exploratory),negative,moderate,data/plants/moderate_2.txt,15,6,0,0,0,6,6
+leakage (exploratory),negative,strong,data/plants/strong.txt,15,9,0,0,1,9,9
+leakage (exploratory),negative,moderate,data/plants/moderate.txt,15,9,0,0,0,9,9
+leakage (exploratory),negative,subtle,data/plants/subtle.txt,15,7,0,0,0,7,7
+leakage (exploratory),positive,strong,data/plants/positive/strong_2.txt,15,8,0,0,0,8,8
+leakage (exploratory),positive,subtle,data/plants/positive/subtle_1.txt,15,3,0,0,0,3,3
+leakage (exploratory),positive,subtle,data/plants/positive/subtle_2.txt,15,6,0,0,0,6,6
+leakage (exploratory),positive,moderate,data/plants/positive/moderate_2.txt,15,8,0,0,0,8,8
+leak-guided differential,negative,strong,data/plants/strong_2.txt,15,8,0,0,0,8,8
+leak-guided differential,negative,subtle,data/plants/subtle_2.txt,15,4,0,0,0,4,4
+leak-guided differential,positive,moderate,data/plants/positive/moderate_1.txt,15,2,0,0,0,2,2
+leak-guided differential,positive,strong,data/plants/positive/strong_1.txt,15,6,0,0,0,6,6
+leak-guided differential,negative,moderate,data/plants/moderate_2.txt,15,4,0,0,0,4,4
+leak-guided differential,negative,strong,data/plants/strong.txt,15,7,0,0,1,7,7
+leak-guided differential,negative,moderate,data/plants/moderate.txt,15,7,0,0,0,7,7
+leak-guided differential,negative,subtle,data/plants/subtle.txt,15,1,0,0,0,1,1
+leak-guided differential,positive,strong,data/plants/positive/strong_2.txt,15,2,0,0,0,2,2
+leak-guided differential,positive,subtle,data/plants/positive/subtle_1.txt,15,0,0,0,0,0,0
+leak-guided differential,positive,subtle,data/plants/positive/subtle_2.txt,15,1,0,0,0,1,1
+leak-guided differential,positive,moderate,data/plants/positive/moderate_2.txt,15,5,0,0,0,5,5
+leak-guided panel,negative,strong,data/plants/strong_2.txt,15,8,0,0,0,8,8
+leak-guided panel,negative,subtle,data/plants/subtle_2.txt,15,4,0,0,0,4,4
+leak-guided panel,positive,moderate,data/plants/positive/moderate_1.txt,15,4,0,0,0,4,4
+leak-guided panel,positive,strong,data/plants/positive/strong_1.txt,15,4,0,0,0,4,4
+leak-guided panel,negative,moderate,data/plants/moderate_2.txt,15,6,0,0,0,6,6
+leak-guided panel,negative,strong,data/plants/strong.txt,15,8,0,0,1,8,8
+leak-guided panel,negative,moderate,data/plants/moderate.txt,15,7,0,0,0,7,7
+leak-guided panel,negative,subtle,data/plants/subtle.txt,15,3,0,0,0,3,3
+leak-guided panel,positive,strong,data/plants/positive/strong_2.txt,15,2,0,0,0,2,2
+leak-guided panel,positive,subtle,data/plants/positive/subtle_1.txt,15,0,0,0,0,0,0
+leak-guided panel,positive,subtle,data/plants/positive/subtle_2.txt,15,0,0,0,0,0,0
+leak-guided panel,positive,moderate,data/plants/positive/moderate_2.txt,15,3,0,0,0,3,3

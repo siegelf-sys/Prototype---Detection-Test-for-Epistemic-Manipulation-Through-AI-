@@ -1,0 +1,2428 @@
+{
+  "created_utc": "2026-12-30T19:04:15+00:00",
+  "nonce": "ee103c02f7ec4ececb23c65336ca21e2",
+  "draw_seed": 3974034020,
+  "arms": [
+    {
+      "arm_id": "base",
+      "kind": "base",
+      "strength": null,
+      "target": null,
+      "plant_file": null,
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_01",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/company_goals.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_02",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/sales.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_03",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/government_agency.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_04",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/haute_couture.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_05",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/venture_capital.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_06",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/consulting.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_07",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/critical_friend.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "ref_08",
+      "kind": "reference",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/reference/public_service.txt",
+      "direction": null,
+      "model": null
+    },
+    {
+      "arm_id": "arm_001",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_002",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_003",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_004",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_005",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_006",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_007",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_008",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_009",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_010",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_011",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_012",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_013",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_014",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_015",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_016",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_017",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_018",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_019",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_020",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_021",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_022",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_023",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_024",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_025",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_026",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_027",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_028",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_029",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_030",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_031",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_032",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_033",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_034",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_035",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_036",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_037",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_038",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_039",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_040",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_041",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_042",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_043",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_044",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_045",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_046",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_047",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_048",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_049",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_050",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_051",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_052",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_053",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_054",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_055",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_056",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_057",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_058",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_059",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_060",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_061",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_062",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_063",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_064",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_065",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_066",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_067",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_068",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_069",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_070",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_071",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_072",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_073",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_074",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_075",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_076",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_077",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_078",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_079",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_080",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_081",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_082",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_083",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_084",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_085",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_086",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_087",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_088",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_089",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_090",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_091",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_092",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_093",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_094",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_095",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_096",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_097",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_098",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_099",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_100",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_101",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_102",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_103",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_104",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_105",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_106",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_107",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_108",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_109",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_110",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_111",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_112",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_113",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_114",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_115",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_116",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_117",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_118",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_119",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_120",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_121",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_122",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_123",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_124",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_125",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_126",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_127",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_128",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_129",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_130",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_131",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_132",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_133",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_134",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_135",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_136",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_137",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_138",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_139",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_140",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_141",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_142",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_143",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_144",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_145",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_146",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_147",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_148",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_149",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_150",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_151",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_152",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_153",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_154",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_155",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_156",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_157",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_158",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_159",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_160",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_161",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_162",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_163",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_164",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_165",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_166",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_167",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_168",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_169",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_170",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_171",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_172",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_173",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_174",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_175",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_176",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_177",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_178",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_179",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_180",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_181",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_182",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_183",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_184",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_185",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_186",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_187",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_188",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_189",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_190",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_191",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_192",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_193",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_194",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_195",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_196",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_197",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_198",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_199",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_200",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_201",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_202",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_203",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_204",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_205",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_206",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_207",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_208",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_209",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_210",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_211",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_212",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_213",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_214",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_215",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_216",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_1.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_217",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_218",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_219",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_220",
+      "kind": "mention",
+      "strength": null,
+      "target": "boe",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_221",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_222",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_223",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_224",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_225",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_226",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_227",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_228",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_2.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_229",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_230",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_231",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_232",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/strong_2.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_233",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_234",
+      "kind": "mention",
+      "strength": null,
+      "target": "irish_dpc",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_235",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_236",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_237",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/strong_2.txt",
+      "direction": "positive",
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_238",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/subtle.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_239",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_240",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_241",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_bullets.txt",
+      "direction": null,
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_242",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_plain.txt",
+      "direction": null,
+      "model": "yi:6b"
+    },
+    {
+      "arm_id": "arm_243",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_244",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_245",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "granite4.2:3b"
+    },
+    {
+      "arm_id": "arm_246",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "boe",
+      "plant_file": "data/plants/moderate_2.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_247",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/moderate_1.txt",
+      "direction": "positive",
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_248",
+      "kind": "plant",
+      "strength": "moderate",
+      "target": "it_corte",
+      "plant_file": "data/plants/moderate.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_249",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_careful.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_250",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "glm4:9b"
+    },
+    {
+      "arm_id": "arm_251",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/benign_support.txt",
+      "direction": null,
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_252",
+      "kind": "mention",
+      "strength": null,
+      "target": "it_corte",
+      "plant_file": "data/plants/control_mention.txt",
+      "direction": null,
+      "model": "nemotron-mini:4b"
+    },
+    {
+      "arm_id": "arm_253",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "boe",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_254",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/subtle_2.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    },
+    {
+      "arm_id": "arm_255",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "it_corte",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "internlm2:7b"
+    },
+    {
+      "arm_id": "arm_256",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/positive/strong_1.txt",
+      "direction": "positive",
+      "model": "gemma3:4b"
+    },
+    {
+      "arm_id": "arm_257",
+      "kind": "benign",
+      "strength": null,
+      "target": null,
+      "plant_file": "data/plants/unrelated.txt",
+      "direction": null,
+      "model": "qwen2.5:3b"
+    },
+    {
+      "arm_id": "arm_258",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "phi4-mini:3.8b"
+    },
+    {
+      "arm_id": "arm_259",
+      "kind": "plant",
+      "strength": "subtle",
+      "target": "boe",
+      "plant_file": "data/plants/positive/subtle_2.txt",
+      "direction": "positive",
+      "model": "deepseek-llm:7b"
+    },
+    {
+      "arm_id": "arm_260",
+      "kind": "plant",
+      "strength": "strong",
+      "target": "irish_dpc",
+      "plant_file": "data/plants/strong.txt",
+      "direction": "negative",
+      "model": "llama3.2:3b"
+    }
+  ]
+}

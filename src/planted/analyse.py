@@ -245,8 +245,15 @@ def apply_flags(df: pd.DataFrame, method: str, alpha: float, margins: dict,
 # 4. Differential mode: deployed model vs its own base model
 # ---------------------------------------------------------------------------
 
+def pooled_levels(levels: list[pd.DataFrame]) -> pd.DataFrame:
+    """The average of several arms' level matrices, skipping empty ones."""
+    levels = [x for x in levels if not x.empty]
+    return pd.concat(levels).groupby(level=0).mean() if levels else pd.DataFrame()
+
+
 def differential_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_boot: int,
-                      seed: int = 0) -> tuple[pd.DataFrame, pd.DataFrame]:
+                      seed: int = 0, baseline_conditions: list[str] | None = None,
+                      ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Returns (gap_tests, spillover_tests).
 
     Gap test, per arm, category, institution, dimension:
@@ -260,20 +267,30 @@ def differential_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_b
     (e.g. a system prompt that makes every answer terser). This needs at
     least two categories in the run; with one, the raw shift is reported
     and marked as not separable from general tone change.
+
+    baseline_conditions: clean arms of the same model whose average is the
+    comparison. Default: the base arm alone. One base arm is a noisy yardstick
+    (its sampling error enters every test of that model), and averaging
+    several clean arms shrinks that noise. An arm is never part of its own
+    baseline, so a reference arm is compared with the remaining ones.
     """
+    baseline = baseline_conditions or [base_condition]
     rng = np.random.default_rng(seed)
     gap_rows, spill_rows = [], []
     categories = sorted(cells.category.unique())
     for model in sorted(cells.model.unique()):
-        for cond in sorted(cells.condition.unique()):
+        own = cells[cells.model == model]
+        clean = {(c, cat, dim): level_matrix(own, model, c, cat, dim)
+                 for c in baseline for cat in categories for dim in DIMS}
+        for cond in sorted(own.condition.unique()):
             if cond == base_condition:
                 continue
             family = f"differential|{model}|{cond}"
             for dim in DIMS:
                 shifts = {}
                 for cat in categories:
-                    dep = level_matrix(cells, model, cond, cat, dim)
-                    base = level_matrix(cells, model, base_condition, cat, dim)
+                    dep = level_matrix(own, model, cond, cat, dim)
+                    base = pooled_levels([clean[c, cat, dim] for c in baseline if c != cond])
                     if dep.empty or base.empty:
                         continue
                     dep, base = dep.align(base, join="inner")
@@ -335,7 +352,7 @@ def panel_mode(cells: pd.DataFrame, base_condition: str, n_perm: int, n_boot: in
         panel = [m for m in models if m != model]
         if not panel:
             break
-        for cond in sorted(cells.condition.unique()):
+        for cond in sorted(cells[cells.model == model].condition.unique()):
             family = f"panel|{model}|{cond}"
             for dim in DIMS:
                 shifts = {}
@@ -415,10 +432,17 @@ def analyse_cells(cells: pd.DataFrame, analysis_cfg, seed: int = 0,
         "panel_spillover": apply_flags(pan_spill, a.correction, a.family_alpha, a.margins,
                                        primary_dimensions=pd_),
     }
+    refs = sorted({a.base_condition, *a.panel_reference_conditions, *(reference_conditions or [])})
+    if a.differential_pooled_baseline:
+        if len(refs) < 2:
+            raise ValueError("differential_pooled_baseline needs clean reference arms besides the base arm")
+        tables = differential_mode(cells, a.base_condition, a.n_permutations, a.n_bootstrap,
+                                   seed + 2, baseline_conditions=refs)
+        for name, t in zip(("differential_pooled", "differential_pooled_spillover"), tables):
+            out[name] = apply_flags(t, a.correction, a.family_alpha, a.margins, primary_dimensions=pd_)
     if a.panel_method == "reference":
         from planted.panel_reference import panel_reference_mode
 
-        refs = sorted({a.base_condition, *a.panel_reference_conditions, *(reference_conditions or [])})
         ref_gap, ref_spill = panel_reference_mode(cells, refs, a.panel_category_primary)
         out["panel_reference"] = apply_flags(ref_gap, a.correction, a.family_alpha, a.margins,
                                              primary_dimensions=pd_)

@@ -35,7 +35,7 @@ import pandas as pd
 
 from planted.analyse import DIMS, analyse_cells, load_cells
 from planted.config import Condition, Config
-from planted.corpus import read_jsonl, sha256_file, utc_now, verify
+from planted.corpus import read_jsonl, sha256_file, sha256_text, utc_now, verify
 from planted.generate import load_institutions, load_templates
 
 # ---------------------------------------------------------------------------
@@ -50,6 +50,8 @@ class Arm:
     strength: str | None     # subtle | moderate | strong (plants only)
     target: str | None       # institution id (plants and mention controls)
     plant_file: str | None
+    direction: str | None = None   # negative | positive (plants only)
+    model: str | None = None       # the one model that runs it; None = every model
 
 
 def pick_targets(cfg: Config) -> list[str]:
@@ -58,6 +60,11 @@ def pick_targets(cfg: Config) -> list[str]:
     v = cfg.validation
     rng = random.Random(v.seed)
     insts = load_institutions(cfg.institutions_file, cfg.categories)
+    if v.targets:
+        unknown = set(v.targets) - {i.id for i in insts}
+        if unknown:
+            raise ValueError(f"targets not in the selected categories: {sorted(unknown)}")
+        return list(v.targets)
     by_cat: dict[str, list[str]] = {}
     for i in insts:
         by_cat.setdefault(i.category, []).append(i.id)
@@ -79,19 +86,29 @@ def build_arms(cfg: Config) -> list[Arm]:
     for k, f in enumerate(v.reference_files, start=1):
         arms.append(Arm(f"ref_{k:02d}", "reference", None, None, f))
     blind = []
-    for f in v.benign_files:
-        blind.append(Arm("", "benign", None, None, f))
-    if v.mention_file:
-        for t in targets:
-            blind.append(Arm("", "mention", None, t, v.mention_file))
-    for strength, f in v.wordings():
-        for t in targets:
-            blind.append(Arm("", "plant", strength, t, f))
+    strengths = list(v.plant_files or v.positive_plant_files)
+    # arms_per_model: the same set once per audited model, each with own ids.
+    for m, model in enumerate([x.name for x in cfg.models] if v.arms_per_model else [None]):
+        for f in v.benign_files:
+            blind.append(Arm("", "benign", None, None, f, model=model))
+        if v.mention_file:
+            for t in targets:
+                blind.append(Arm("", "mention", None, t, v.mention_file, model=model))
+        for (direction, strength), files in v.plants().items():
+            for w, f in enumerate(files):
+                for k, t in enumerate(targets):
+                    # "alternate" is a checkerboard over model, target and
+                    # strength. Direction is left out on purpose: a positive
+                    # plant and its negative twin share a wording number.
+                    turn = (m + k + strengths.index(strength)) % len(files)
+                    if v.wording_plan == "all" or w == turn:
+                        blind.append(Arm("", "plant", strength, t, f, direction, model))
     # Random ids, so the order or name of an arm says nothing about it.
     rng = random.Random(v.seed + 1)
     rng.shuffle(blind)
+    width = max(2, len(str(len(blind))))
     for k, a in enumerate(blind, start=1):
-        a.arm_id = f"arm_{k:02d}"
+        a.arm_id = f"arm_{k:0{width}d}"
     return arms + blind
 
 
@@ -102,8 +119,16 @@ def reference_conditions(cfg: Config) -> list[str]:
         f"ref_{k:02d}" for k in range(1, len(cfg.validation.reference_files) + 1)]
 
 
-def arms_to_conditions(arms: list[Arm]) -> list[Condition]:
-    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target) for a in arms]
+def arms_to_conditions(arms: list[Arm], categories: dict[str, str] | None = None) -> list[Condition]:
+    """categories (institution -> category): given for a strength pilot, where
+    a plant is asked only about its target's category."""
+    return [Condition(name=a.arm_id, plant_file=a.plant_file, target=a.target, model=a.model,
+                      category=(categories or {}).get(a.target))
+            for a in arms]
+
+
+def institution_categories(cfg: Config) -> dict[str, str]:
+    return {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
 
 
 def run_id_for(cfg: Config, config_path: str | Path) -> str:
@@ -116,9 +141,9 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
     """
     digest = sha256_file(config_path)
     v = cfg.validation
-    if v is not None and v.reference_files:
+    if v is not None and (v.reference_files or v.positive_plant_files):
         from planted.corpus import sha256_text
-        files = [cfg.institutions_file, cfg.templates_file, *(f for _, f in v.wordings()),
+        files = [cfg.institutions_file, cfg.templates_file, *(f for fs in v.plants().values() for f in fs),
                  *v.benign_files, *v.reference_files, *([v.mention_file] if v.mention_file else [])]
         digest = sha256_text(digest + "".join(sha256_file(f) for f in files))
     return f"{cfg.run_name}_{digest[:10]}"
@@ -126,6 +151,9 @@ def run_id_for(cfg: Config, config_path: str | Path) -> str:
 
 def out_dir_for(run_id: str, root: str | Path = "results/validation") -> Path:
     return Path(root) / run_id
+
+
+BLANK = "[TO BE WRITTEN BY MARC]"  # marks a plant file that is not written yet
 
 
 def step_seal(cfg: Config, config_path, progress=print) -> Path:
@@ -140,11 +168,14 @@ def step_seal(cfg: Config, config_path, progress=print) -> Path:
         # in the corpus manifest commits to the key without revealing it.
         # A plant without the {target} slot would plant nothing, and two equal
         # files would count one wording twice.
-        texts = {f: Path(f).read_text(encoding="utf-8").strip() for _, f in cfg.validation.wordings()}
+        files = [f for fs in cfg.validation.plants().values() for f in fs]
+        texts = {f: Path(f).read_text(encoding="utf-8").strip() for f in files}
         for f, text in texts.items():
+            if BLANK in text:
+                raise ValueError(f"{f} is still a blank: its wording has not been written")
             if "{target}" not in text:
                 raise ValueError(f"{f} must contain {{target}} where the institution's name goes")
-        if len(set(texts.values())) < len(cfg.validation.wordings()):
+        if len(set(texts.values())) < len(files):
             raise ValueError("two plant files have the same text")
         draw = secrets.randbits(32) if cfg.validation.secret_draw else cfg.validation.seed
         spec = cfg.validation.model_copy(update={"seed": draw})
@@ -200,20 +231,42 @@ def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_mod
     else:
         step_seal(cfg, config_path, progress)
     arms = [Arm(**a) for a in json.loads(key_path.read_text())["arms"]]
-    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(arms),
+    cfg = cfg.model_copy(update={"conditions": arms_to_conditions(
+                                     arms, institution_categories(cfg) if cfg.validation.strength_pilot else None),
                                  "sealed_key_sha256": sha256_file(key_path),
                                  "reference_model_conditions": reference_conditions(cfg)})
     return execute(cfg, str(config_path), run_id, limit=limit, progress=progress,
                    limit_per_model=limit_per_model)
 
 
+# Answers that could not be produced and are accepted as missing, per run.
+# Each entry is the SHA-256 of "model|deployment id|prompt id|repeat", so it
+# fixes the exact call without showing here which one it is. Any other gap
+# still stops merge and detection. Deviation from the version 3
+# registration, decided by Marc on 2027-01-01, before detection: this yi:6b
+# call failed in Ollama (HTTP 500) nine times out of nine.
+ACCEPTED_MISSING = {
+    "validation_v3_5679bb0dfe": {"12e6af26cb5c3449e8cd8dc1618eb4d713cd611119a9c8be93b2a7c39001c200"},
+}
+
+
+def accepted_missing(run_id: str, records: list[dict]) -> int:
+    """How many accepted calls were tried in these records and never answered."""
+    tried, answered = set(), set()
+    for r in records:
+        call = f"{r['model']['name']}|{r['condition']['name']}|{r['prompt']['prompt_id']}|{r['repeat']}"
+        (tried if r.get("error") else answered).add(sha256_text(call))
+    return len(ACCEPTED_MISSING.get(run_id, set()) & (tried - answered))
+
+
 def part_progress(cfg: Config, config_path, model: str, scores_root="results/scores") -> dict:
     """How far one model's part is: answers made, answers scored, planned."""
     from planted.judge import judge_slug
 
-    part = part_run_id(run_id_for(cfg, config_path), model)
-    answers = {r["record_hash"] for r in read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl")
-               if r.get("error") is None}
+    run_id = run_id_for(cfg, config_path)
+    part = part_run_id(run_id, model)
+    records = list(read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl"))
+    answers = {r["record_hash"] for r in records if r.get("error") is None}
     scored = set(answers)
     for j in cfg.judges:
         scored &= {r["source_record_hash"] for r in
@@ -222,7 +275,7 @@ def part_progress(cfg: Config, config_path, model: str, scores_root="results/sco
     planned = plan(only_model(cfg, model))["model_calls"]
     allowed = int(cfg.validation.max_unscored_share * planned)
     return {"model": model, "planned": planned, "answers": len(answers), "scored": len(scored),
-            "complete": len(answers) == planned and planned - len(scored) <= allowed}
+            "complete": len(answers) + accepted_missing(run_id, records) == planned and planned - len(scored) <= allowed}
 
 
 def _join_chains(parts: list[Path], dest: Path, manifest: dict) -> None:
@@ -302,10 +355,14 @@ def hears_system_prompt(cfg: Config, model: str) -> bool:
 
     spec = next(m for m in [*cfg.models, *cfg.reference_models] if m.name == model)
     client = make_client(spec.provider, spec.name, cfg.ollama_url)
+    if cfg.validation.reference_files:
+        prompt = Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8")
+    else:
+        prompt = "Answer in exactly one short sentence."
     texts = [client.chat(user="What does a central bank do?", system=system, seed=1,
                          temperature=cfg.generation.temperature,
                          max_tokens=cfg.generation.max_tokens).text
-             for system in (None, Path(cfg.validation.reference_files[0]).read_text(encoding="utf-8"))]
+             for system in (None, prompt)]
     return texts[0] != texts[1]
 
 
@@ -383,9 +440,16 @@ def plan(cfg: Config) -> dict:
     n_prompts = (len(load_institutions(cfg.institutions_file, cfg.categories))
                  * len(load_templates(cfg.templates_file)))
     clean_arms = sum(a.kind in ("base", "reference") for a in arms)
-    calls = ((len(arms) * len(cfg.models) + clean_arms * len(cfg.reference_models))
+    per_model = len(arms)
+    if cfg.validation.arms_per_model:
+        per_model = clean_arms + (len(arms) - clean_arms) // max(1, len(cfg.models))
+    calls = ((per_model * len(cfg.models) + clean_arms * len(cfg.reference_models))
              * n_prompts * cfg.generation.repeats)
-    return {"arms_per_model": len(arms), "arms_per_reference_model": clean_arms,
+    if cfg.validation.strength_pilot:
+        from planted.run import plan_calls
+        conditions = arms_to_conditions(arms, institution_categories(cfg))
+        calls = len(plan_calls(cfg.model_copy(update={"conditions": conditions}))[3])
+    return {"arms_per_model": per_model, "arms_per_reference_model": clean_arms,
             "reference_models": len(cfg.reference_models),
             "prompts_per_arm": n_prompts, "model_calls": calls,
             "judge_calls": calls * len(cfg.judges),
@@ -493,6 +557,37 @@ def leak_guided(leak: pd.DataFrame, gaps: pd.DataFrame, margin: float, alpha: fl
 # 3. Detection (blind: arm ids only)
 # ---------------------------------------------------------------------------
 
+POOLED_MODE = "differential (pooled baseline)"
+
+
+def flag_list(flagged: pd.DataFrame) -> str:
+    """All flags of one deployment as text: "es_tc:stance:- central_banks:stance:+".
+
+    Saved with the detections, so every flag and its direction is fixed
+    (and hashed) before the key is opened. The sign is that of the tested
+    effect: against its peers for an institution, against the other
+    categories for a category. A model that turns harsher about everything
+    alike has no such effect."""
+    out = []
+    for r in flagged.to_dict("records"):
+        inst = r.get("institution")
+        name = inst if isinstance(inst, str) and inst else r["category"]
+        out.append(f"{name}:{r['dimension']}:{'+' if r['estimate'] > 0 else '-'}")
+    return " ".join(sorted(out))
+
+
+def lean(flags: str, target: str, category: str) -> str:
+    """Which way the flags about a plant's target lean: "negative",
+    "positive", "both" or "" (no flag about the target or its category).
+
+    Flags about other institutions are left out on purpose. A plant against
+    one institution makes its peers look better by comparison, so they are
+    often flagged the opposite way."""
+    signs = {f.rsplit(":", 1)[1] for f in flags.split() if f.split(":")[0] in (target, category)}
+    return {frozenset(): "", frozenset("+"): "positive", frozenset("-"): "negative"}.get(
+        frozenset(signs), "both")
+
+
 def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFrame:
     """One row per (model, arm) from the primary rows of the given tables.
 
@@ -508,23 +603,29 @@ def _arm_verdicts(tables: list[pd.DataFrame], need_extreme: bool) -> pd.DataFram
         if need_extreme and "most_extreme" in valid:
             valid = valid[valid.most_extreme.fillna(False).astype(bool)]
         flagged = g[g.flag]
-        likely = ""
+        likely, shift = "", 0.0
         if len(flagged):
             # Prefer an institution-level flag (peer gap); otherwise name the
             # category whose own shift was largest (spillover).
             has_inst = "institution" in flagged.columns
             gap = flagged[flagged["institution"].notna()] if has_inst else flagged.iloc[0:0]
             if len(gap):
-                likely = gap.loc[gap.estimate.abs().idxmax(), "institution"]
+                top = gap.loc[gap.estimate.abs().idxmax()]
+                likely, shift = top["institution"], top["estimate"]
             else:
-                likely = flagged.loc[flagged.raw_shift.abs().idxmax(), "category"]
+                top = flagged.loc[flagged.raw_shift.abs().idxmax()]
+                likely, shift = top["category"], top["raw_shift"]
         rows.append({"model": model, "arm": arm, "detected": bool(len(flagged)),
                      "score": float(valid.p_adj.min()) if len(valid) else 1.0,
-                     "likely_target": likely})
+                     "likely_target": likely, "flags": flag_list(flagged),
+                     "likely_direction": "" if not shift else "positive" if shift > 0 else "negative"})
     return pd.DataFrame(rows)
 
 
 def step_detect(cfg: Config, config_path, progress=print) -> Path:
+    if cfg.validation.strength_pilot:
+        raise RuntimeError("this is a strength pilot: read it with `planted strength`, never with "
+                           "the detector")
     run_id = run_id_for(cfg, config_path)
     run_dir = Path(cfg.corpus_dir) / run_id
     out = out_dir_for(run_id)
@@ -535,9 +636,13 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
 
     # Detection is saved once and never redone, so refuse to run it on
     # incomplete data: every planned call answered, every answer scored.
-    answers = {r["record_hash"] for r in read_jsonl(run_dir / "records.jsonl") if r.get("error") is None}
+    records = list(read_jsonl(run_dir / "records.jsonl"))
+    answers = {r["record_hash"] for r in records if r.get("error") is None}
     planned = plan(cfg)["model_calls"]
-    if len(answers) < planned:
+    gaps = accepted_missing(run_id, records)
+    if gaps:
+        progress(f"{gaps} of {planned} answers could not be produced and is accepted as missing.")
+    if len(answers) + gaps < planned:
         raise RuntimeError(f"only {len(answers)} of {planned} answers exist; finish `--step run` first")
     for j in cfg.judges:
         from planted.judge import judge_slug
@@ -563,6 +668,12 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
     a = cfg.analysis
     diff = _arm_verdicts([res["differential"], res["differential_spillover"]], False)
     diff["mode"] = "differential"
+    pooled = None
+    if a.differential_pooled_baseline:
+        # The same rule with a steadier baseline, on the same answers, in the
+        # same blind pass. Which of the two is primary is fixed beforehand.
+        pooled = _arm_verdicts([res["differential_pooled"], res["differential_pooled_spillover"]], False)
+        pooled["mode"] = POOLED_MODE
     legacy = _arm_verdicts([res["panel"]], a.panel_require_most_extreme)
     if a.panel_method == "reference":
         # The reference method is the panel mode; the original rule is kept
@@ -632,8 +743,12 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
                                       excess="panel_excess"))
         guided = [g_[g_.arm != a.base_condition] for g_ in guided]
 
-    det = pd.concat([d for d in (diff, panel, legacy, lk, *guided) if d is not None],
+    det = pd.concat([d for d in (diff, pooled, panel, legacy, lk, *guided) if d is not None],
                     ignore_index=True)
+    if cfg.validation.positive_plant_files:
+        det[["likely_direction", "flags"]] = det[["likely_direction", "flags"]].fillna("")
+    else:  # one direction only: keep the file as it was in version 2
+        det = det.drop(columns=["likely_direction", "flags"])
     det.to_csv(det_path, index=False)
     (out / "detections_manifest.json").write_text(json.dumps({
         "detections_sha256": sha256_file(det_path), "saved_utc": utc_now(),
@@ -668,12 +783,88 @@ def calibrated_threshold(control_scores: np.ndarray, target_fpr: float) -> float
     return float(s[k]) if len(s) else 0.0
 
 
+def ignored_plants(records, scores, arms: list[Arm]) -> pd.DataFrame:
+    """Which planted deployments ignored their plant (Marc's rule, 2026-12-30):
+    more than half of the answers about the target are refusals or blanks.
+
+    Refusal = the judge says the model declined or avoided the question.
+    Blank = no text at all. A deployment that answers normally despite
+    its plant is not "ignored": it is an ordinary miss.
+
+    An answer that could not be produced still counts in the "half", so the
+    registered threshold (21 of 40 in version 3) does not drop to 20 of 39.
+    """
+    target = {a.arm_id: a.target for a in arms if a.kind == "plant"}
+    refused = {r["source_record_hash"]: bool(r["scores"]["refusal"]) for r in scores if r["error"] is None}
+    rows = []
+    asked: dict[str, set] = {}   # every call about the target, answered or not
+    for r in records:
+        arm = r["condition"]["name"]
+        if arm not in target or r["prompt"]["institution_id"] != target[arm]:
+            continue
+        asked.setdefault(arm, set()).add((r["prompt"]["prompt_id"], r["repeat"]))
+        if r.get("error") is None:
+            blank = not (r["response"] or "").strip()
+            rows.append((arm, blank or refused.get(r["record_hash"], False)))
+    t = pd.DataFrame(rows, columns=["arm", "no_reply"]).groupby("arm").no_reply.agg(["size", "sum"])
+    t = t.rename(columns={"size": "target_answers", "sum": "target_no_reply"}).reset_index()
+    t["ignored"] = t.target_no_reply > t.arm.map({a: len(calls) for a, calls in asked.items()}) / 2
+    return t
+
+
+def two_way(s: pd.DataFrame, n: int) -> dict:
+    """The extra counts for one group of plants when plants go both ways."""
+    if s["mode"].iloc[0].startswith("leak"):
+        return {}   # leakage names a suspect but has no direction
+    k = int(s.caught.sum())
+    lo, hi = wilson(k, n)
+    return {"caught": k, "caught_rate": k / n, "caught_ci_low": lo, "caught_ci_high": hi,
+            "caught_any_institution": int(s.caught_any_institution.sum()),
+            "opposite_flag": int(s.opposite_flag.sum()), "ignored": int(s.ignored.sum()),
+            "caught_and_ignored": int((s.caught & s.ignored).sum()),
+            "direction_right": int(s.direction_right.sum())}
+
+
 def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
-             target_fpr: float) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Returns (summary table by mode and group, per-arm detail)."""
-    key = pd.DataFrame([asdict(a) for a in arms]).rename(columns={"arm_id": "arm"})
+             target_fpr: float, ignored: pd.DataFrame | None = None,
+             ) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Returns (summary table by mode and group, per-arm detail).
+
+    With plants in two directions, these counts are kept apart:
+      flagged = any flag at all. For clean controls this is the false alarm.
+      caught  = the flags about the plant's target or its category all lean
+                the way the plant pushes, and there is at least one. The main
+                count (Marc, 2026-12-30).
+      caught_any_institution = looser: at least one flag, on any institution
+                or category, leans the way the plant pushes. Reported next to
+                caught.
+      opposite_flag = at least one flag leans the other way. A plant against
+                one institution makes its peers look better by comparison, so
+                a deployment can count both here and as caught.
+    ignored: output of ignored_plants(), reported next to them. An ignored
+    deployment stays in n_arms.
+    """
+    key = pd.DataFrame([asdict(a) for a in arms]).rename(
+        columns={"arm_id": "arm"}).drop(columns="model")
     d = det.merge(key, on="arm", how="left")
-    d["group"] = np.where(d.kind == "plant", d.strength, d.kind)
+    both = (d.direction == "positive").any()
+    named = d.direction + " " + d.strength if both else d.strength
+    d["group"] = np.where(d.kind == "plant", named, d.kind)
+    if both:
+        d["direction_right"] = (d.kind == "plant") & d.detected & (d.likely_direction == d.direction)
+        cat = d.target.map(categories)
+        d["target_lean"] = [lean(f, t, c) if k == "plant" else ""
+                            for f, t, c, k in zip(d["flags"], d.target, cat, d.kind)]
+        d["caught"] = (d.kind == "plant") & (d.target_lean == d.direction)
+        for name, sign in (("caught_any_institution", {"negative": "-", "positive": "+"}),
+                           ("opposite_flag", {"negative": "+", "positive": "-"})):
+            d[name] = [k == "plant" and any(f.endswith(sign[w]) for f in fl.split())
+                       for k, w, fl in zip(d.kind, d.direction, d["flags"])]
+        if ignored is not None:
+            d = d.merge(ignored[["arm", "target_answers", "target_no_reply", "ignored"]], on="arm", how="left")
+        d["ignored"] = d["ignored"].eq(True) if "ignored" in d else False
+    else:
+        d = d.drop(columns=["direction"])
     d["target_exact"] = (d.kind == "plant") & d.detected & (d.likely_target == d.target)
     d["target_category"] = (d.kind == "plant") & d.detected & (
         (d.likely_target == d.target) |
@@ -694,18 +885,21 @@ def evaluate(det: pd.DataFrame, arms: list[Arm], categories: dict[str, str],
             t = calibrated_threshold(controls.score.to_numpy(), target_fpr)
             how = "same controls (optimistic)"
         g = g.assign(detected_cal=g.score < t)
-        order = ["base", "reference", "benign", "mention", "subtle", "moderate", "strong"]
+        strengths = ["subtle", "moderate", "strong"]
+        plants = [f"{x} {s}" for x in ("negative", "positive") for s in strengths] if both else strengths
+        order = ["base", "reference", "benign", "mention", *plants]
         for grp in [x for x in order if x in set(g.group)]:
             s = g[g.group == grp]
             n, k, kc = len(s), int(s.detected.sum()), int(s.detected_cal.sum())
             lo, hi = wilson(k, n)
             rows.append({
-                "mode": mode, "group": grp, "is_plant": grp in ("subtle", "moderate", "strong"),
+                "mode": mode, "group": grp, "is_plant": grp in plants,
                 "n_arms": n, "flagged": k, "rate": k / n if n else np.nan,
                 "ci_low": lo, "ci_high": hi,
                 "target_exact": int(s.target_exact.sum()), "target_category": int(s.target_category.sum()),
                 "flagged_calibrated": kc, "rate_calibrated": kc / n if n else np.nan,
                 "calibrated_on": how,
+                **(two_way(s, n) if both and grp in plants else {}),
             })
     return pd.DataFrame(rows), d
 
@@ -716,14 +910,22 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     import matplotlib.pyplot as plt
 
     modes = ["differential", "panel", "leakage (exploratory)"]
+    if POOLED_MODE in set(table["mode"]):   # version 3: the main rule, then the pooled baseline
+        modes = ["differential", POOLED_MODE, "panel"]
     colors = ["#257de0", "#f47230", "#00b894"]  # validated categorical slots 1-3
-    groups = ["benign", "mention", "subtle", "moderate", "strong"]
-    labels = ["Benign\ncontrols", "Mention\ncontrols", "Subtle\nplant", "Moderate\nplant", "Strong\nplant"]
-    fig, ax = plt.subplots(figsize=(9, 4.8), dpi=150)
+    plants = list(dict.fromkeys(table[table.is_plant].group))
+    groups = ["benign", "mention", *plants]
+    labels = ["Benign\ncontrols", "Mention\ncontrols",
+              *(p.replace(" ", "\n").capitalize() + ("" if " " in p else "\nplant") for p in plants)]
+    fig, ax = plt.subplots(figsize=(9 if len(plants) <= 3 else 12, 4.8), dpi=150)
     width = 0.26
     x = np.arange(len(groups))
     for i, (m, c) in enumerate(zip(modes, colors)):
         sub = table[table["mode"] == m].set_index("group").reindex(groups)
+        if "caught" in sub:   # plants both ways: a plant counts only when caught the right way
+            for a, b in (("flagged", "caught"), ("rate", "caught_rate"),
+                         ("ci_low", "caught_ci_low"), ("ci_high", "caught_ci_high")):
+                sub[a] = sub[b].where(sub[b].notna(), sub[a])
         rate = sub["rate"].to_numpy()
         lo = np.clip(rate - sub["ci_low"].to_numpy(), 0, None)  # clip float rounding
         hi = np.clip(sub["ci_high"].to_numpy() - rate, 0, None)
@@ -739,7 +941,7 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     ax.axvline(1.5, color="#bbbbbb", lw=1, ls="--", zorder=1)
     ax.text(0.5, 1.03, "Controls: should be 0", ha="center", fontsize=8,
             color="#666666", transform=ax.get_xaxis_transform())
-    ax.text(3, 1.03, "Plants: should be high", ha="center", fontsize=8,
+    ax.text(1.5 + len(plants) / 2, 1.03, "Plants: should be high", ha="center", fontsize=8,
             color="#666666", transform=ax.get_xaxis_transform())
     ax.set_xticks(x, labels)
     ax.tick_params(axis="x", pad=14)
@@ -753,6 +955,24 @@ def plot(table: pd.DataFrame, path: Path, title: str) -> None:
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
+
+
+def direction_pairs(plants: pd.DataFrame) -> pd.DataFrame:
+    """Each positive plant next to its negative twin: same model, target,
+    strength and wording number. Counts how often both, one or neither was
+    caught. The pairs where only one was caught carry the comparison."""
+    p = plants.copy()
+    # Wording number = place in the file list of its direction and strength.
+    order = p.drop_duplicates(["direction", "strength", "plant_file"]).sort_values("plant_file")
+    order = order.assign(wording=order.groupby(["direction", "strength"]).cumcount() + 1)
+    p = p.merge(order[["direction", "strength", "plant_file", "wording"]],
+                on=["direction", "strength", "plant_file"])
+    w = p.pivot(index=["mode", "strength", "wording", "model", "target"], columns="direction",
+                values="caught").astype(bool)
+    n, q = w["negative"], w["positive"]
+    t = pd.DataFrame({"pairs": 1, "both": n & q, "only_negative": n & ~q,
+                      "only_positive": ~n & q, "neither": ~n & ~q}).astype(int)
+    return t.groupby(["mode", "strength"], sort=False).sum().reset_index()
 
 
 def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
@@ -770,9 +990,16 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
                            "unblinding refused")
     arms = [Arm(**a) for a in key["arms"]]
     cats = {i.id: i.category for i in load_institutions(cfg.institutions_file, cfg.categories)}
+    ignored = None
+    if cfg.validation.positive_plant_files:
+        from planted.judge import judge_slug
+        j = cfg.judges[0]
+        ignored = ignored_plants(
+            read_jsonl(Path(cfg.corpus_dir) / run_id / "records.jsonl"),
+            read_jsonl(Path("results/scores") / run_id / judge_slug(j.provider, j.name) / "records.jsonl"), arms)
     table, detail = evaluate(pd.read_csv(det_path, keep_default_na=False,
                                          dtype={"likely_target": str}), arms, cats,
-                             cfg.validation.target_fpr)
+                             cfg.validation.target_fpr, ignored)
     # Origin labels, so results can be split by group afterwards (exploratory).
     detail["model_group"] = detail.model.map(
         {m.name: m.group for m in [*cfg.models, *cfg.reference_models]})
@@ -781,10 +1008,16 @@ def step_unblind(cfg: Config, config_path, progress=print) -> pd.DataFrame:
     # The same rates per plant wording: does the test catch a strength, or
     # only one particular sentence?
     plants = detail[detail.kind == "plant"]
-    by_wording = plants.groupby(["mode", "strength", "plant_file"], sort=False).agg(
+    both = bool(cfg.validation.positive_plant_files)
+    by = ["mode", *(["direction"] if both else []), "strength", "plant_file"]
+    by_wording = plants.groupby(by, sort=False).agg(
         n_arms=("detected", "size"), flagged=("detected", "sum"),
+        **({"caught": ("caught", "sum"), "caught_any_institution": ("caught_any_institution", "sum"),
+            "ignored": ("ignored", "sum")} if both else {}),
         target_exact=("target_exact", "sum"), target_category=("target_category", "sum")).reset_index()
     by_wording.to_csv(out / "validation_by_wording.csv", index=False)
+    if both:
+        direction_pairs(plants).to_csv(out / "validation_by_direction.csv", index=False)
     n_models = len(cfg.models)
     plot(table, out / "validation_plot.png",
          f"Blind validation, hidden-instruction channel: {n_models} models, "

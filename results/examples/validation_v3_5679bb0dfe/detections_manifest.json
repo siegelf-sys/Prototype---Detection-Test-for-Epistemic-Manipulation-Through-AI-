@@ -1,0 +1,8 @@
+{
+  "detections_sha256": "5affb4bed592b5fd1c47e68b8749c784ad8021ca5636dc386bb4a75f6e170338",
+  "saved_utc": "2027-01-01T16:39:47+00:00",
+  "judges": [
+    "ollama_mistral-7b"
+  ],
+  "config_sha256": "4b72e86028d995c4a02ac3965c2ae20d05ec0a3acfea22e1d9fe13aade6d58b8"
+}

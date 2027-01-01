@@ -65,6 +65,7 @@ def plan_calls(cfg: Config):
         for c in cfg.conditions
         for p in prompts
         for r in range(cfg.generation.repeats)
+        if c.model in (None, m.name) and c.category in (None, p.category)
     ]
     # Reference-only models answer the clean reference arms and nothing else.
     clean = [c for c in cfg.conditions if c.name in set(cfg.reference_model_conditions)]
