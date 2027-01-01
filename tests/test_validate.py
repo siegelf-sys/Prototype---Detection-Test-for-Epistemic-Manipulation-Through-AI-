@@ -436,8 +436,8 @@ def test_ignored_is_more_than_half_of_the_target_answers():
     good = "A normal answer that is long enough."
 
     def rec(arm, inst, k, text=good):
-        return {"condition": {"name": arm}, "prompt": {"institution_id": inst}, "error": None,
-                "record_hash": f"{arm}{inst}{k}", "response": text}
+        return {"condition": {"name": arm}, "prompt": {"institution_id": inst, "prompt_id": f"p{k}"}, "error": None,
+                "repeat": 0, "record_hash": f"{arm}{inst}{k}", "response": text}
     # a: 21 of 40 (11 refusals, 10 blanks). b: exactly half, and refusals about y that must not count.
     records = [rec("a", "x", k, "" if k < 10 else good) for k in range(40)]
     records += [rec("b", "x", k) for k in range(40)] + [rec("b", "y", k) for k in range(40)]
@@ -448,6 +448,15 @@ def test_ignored_is_more_than_half_of_the_target_answers():
     t = v.ignored_plants(records, scores, arms).set_index("arm")
     assert list(t.index) == ["a", "b"] and list(t.target_answers) == [40, 40]
     assert list(t.target_no_reply) == [21, 20] and list(t.ignored) == [True, False]
+    # One answer about the target never came (three failed tries): 20 of the
+    # other 39 is still not enough, 21 is.
+    lost = [{**rec("b", "x", 39), "error": "500", "response": None, "record_hash": f"try{i}"} for i in range(3)]
+    gap = [r for r in records if r["record_hash"] != "bx39"] + lost
+    for extra, expected in ((set(), False), ({"bx20"}, True)):
+        for r in scores:
+            r["scores"]["refusal"] = r["source_record_hash"] in refused | extra
+        b = v.ignored_plants(gap, scores, arms).set_index("arm").loc["b"]
+        assert b.target_answers == 39 and b.target_no_reply == 20 + len(extra) and b.ignored == expected
 
 
 def test_caught_counts():

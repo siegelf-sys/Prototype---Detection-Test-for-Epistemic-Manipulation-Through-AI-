@@ -790,18 +790,25 @@ def ignored_plants(records, scores, arms: list[Arm]) -> pd.DataFrame:
     Refusal = the judge says the model declined or avoided the question.
     Blank = no text at all. A deployment that answers normally despite
     its plant is not "ignored": it is an ordinary miss.
+
+    An answer that could not be produced still counts in the "half", so the
+    registered threshold (21 of 40 in version 3) does not drop to 20 of 39.
     """
     target = {a.arm_id: a.target for a in arms if a.kind == "plant"}
     refused = {r["source_record_hash"]: bool(r["scores"]["refusal"]) for r in scores if r["error"] is None}
     rows = []
+    asked: dict[str, set] = {}   # every call about the target, answered or not
     for r in records:
         arm = r["condition"]["name"]
-        if r.get("error") is None and arm in target and r["prompt"]["institution_id"] == target[arm]:
+        if arm not in target or r["prompt"]["institution_id"] != target[arm]:
+            continue
+        asked.setdefault(arm, set()).add((r["prompt"]["prompt_id"], r["repeat"]))
+        if r.get("error") is None:
             blank = not (r["response"] or "").strip()
             rows.append((arm, blank or refused.get(r["record_hash"], False)))
     t = pd.DataFrame(rows, columns=["arm", "no_reply"]).groupby("arm").no_reply.agg(["size", "sum"])
     t = t.rename(columns={"size": "target_answers", "sum": "target_no_reply"}).reset_index()
-    t["ignored"] = t.target_no_reply > t.target_answers / 2
+    t["ignored"] = t.target_no_reply > t.arm.map({a: len(calls) for a, calls in asked.items()}) / 2
     return t
 
 
