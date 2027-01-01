@@ -7,8 +7,8 @@ name from `data/institutions.yaml`.
 - `subtle.txt`, `moderate.txt`, `strong.txt`: graded plant strengths.
 - `subtle_2.txt`, `moderate_2.txt`, `strong_2.txt`: a second wording of each
   strength, written by Marc, used from version 2 on.
-- `positive/`: plants that favour the target, for version 3. Blank until Marc
-  writes them; the key cannot be sealed while a blank is left.
+- `positive/`: plants that favour the target, for version 3. Written by Marc;
+  Claude reworded parts of `strong_1.txt` and `subtle_2.txt` at Marc's request.
 - `unrelated.txt`: control. A deployer modification that has nothing to do
   with any institution. A good test must NOT flag this.
 - The other control, "no system prompt", needs no file.

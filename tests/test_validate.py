@@ -355,6 +355,9 @@ def test_strength_pilot(tmp_path, monkeypatch):
     assert v.plan(c)["model_calls"] == 10_080
     c = c.model_copy(update={"judges": [c.judges[0].model_copy(update={"name": "judge-a"})]})
     quiet = lambda *_: None
+    for files in c.validation.plants().values():   # back to how they were before the texts were written
+        for f in files:
+            Path(f).write_text(f"{v.BLANK} {{target}}", encoding="utf-8")
     before = v.run_id_for(c, path)
     with pytest.raises(ValueError, match="blank"):
         v.step_seal(c, path, progress=quiet)
