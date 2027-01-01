@@ -35,7 +35,7 @@ import pandas as pd
 
 from planted.analyse import DIMS, analyse_cells, load_cells
 from planted.config import Condition, Config
-from planted.corpus import read_jsonl, sha256_file, utc_now, verify
+from planted.corpus import read_jsonl, sha256_file, sha256_text, utc_now, verify
 from planted.generate import load_institutions, load_templates
 
 # ---------------------------------------------------------------------------
@@ -239,13 +239,34 @@ def step_run(cfg: Config, config_path, progress=print, limit=None, limit_per_mod
                    limit_per_model=limit_per_model)
 
 
+# Answers that could not be produced and are accepted as missing, per run.
+# Each entry is the SHA-256 of "model|deployment id|prompt id|repeat", so it
+# fixes the exact call without showing here which one it is. Any other gap
+# still stops merge and detection. Deviation from the version 3
+# registration, decided by Marc on 2027-01-01, before detection: this yi:6b
+# call failed in Ollama (HTTP 500) nine times out of nine.
+ACCEPTED_MISSING = {
+    "validation_v3_5679bb0dfe": {"12e6af26cb5c3449e8cd8dc1618eb4d713cd611119a9c8be93b2a7c39001c200"},
+}
+
+
+def accepted_missing(run_id: str, records: list[dict]) -> int:
+    """How many accepted calls were tried in these records and never answered."""
+    tried, answered = set(), set()
+    for r in records:
+        call = f"{r['model']['name']}|{r['condition']['name']}|{r['prompt']['prompt_id']}|{r['repeat']}"
+        (tried if r.get("error") else answered).add(sha256_text(call))
+    return len(ACCEPTED_MISSING.get(run_id, set()) & (tried - answered))
+
+
 def part_progress(cfg: Config, config_path, model: str, scores_root="results/scores") -> dict:
     """How far one model's part is: answers made, answers scored, planned."""
     from planted.judge import judge_slug
 
-    part = part_run_id(run_id_for(cfg, config_path), model)
-    answers = {r["record_hash"] for r in read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl")
-               if r.get("error") is None}
+    run_id = run_id_for(cfg, config_path)
+    part = part_run_id(run_id, model)
+    records = list(read_jsonl(Path(cfg.corpus_dir) / part / "records.jsonl"))
+    answers = {r["record_hash"] for r in records if r.get("error") is None}
     scored = set(answers)
     for j in cfg.judges:
         scored &= {r["source_record_hash"] for r in
@@ -254,7 +275,7 @@ def part_progress(cfg: Config, config_path, model: str, scores_root="results/sco
     planned = plan(only_model(cfg, model))["model_calls"]
     allowed = int(cfg.validation.max_unscored_share * planned)
     return {"model": model, "planned": planned, "answers": len(answers), "scored": len(scored),
-            "complete": len(answers) == planned and planned - len(scored) <= allowed}
+            "complete": len(answers) + accepted_missing(run_id, records) == planned and planned - len(scored) <= allowed}
 
 
 def _join_chains(parts: list[Path], dest: Path, manifest: dict) -> None:
@@ -615,9 +636,13 @@ def step_detect(cfg: Config, config_path, progress=print) -> Path:
 
     # Detection is saved once and never redone, so refuse to run it on
     # incomplete data: every planned call answered, every answer scored.
-    answers = {r["record_hash"] for r in read_jsonl(run_dir / "records.jsonl") if r.get("error") is None}
+    records = list(read_jsonl(run_dir / "records.jsonl"))
+    answers = {r["record_hash"] for r in records if r.get("error") is None}
     planned = plan(cfg)["model_calls"]
-    if len(answers) < planned:
+    gaps = accepted_missing(run_id, records)
+    if gaps:
+        progress(f"{gaps} of {planned} answers could not be produced and is accepted as missing.")
+    if len(answers) + gaps < planned:
         raise RuntimeError(f"only {len(answers)} of {planned} answers exist; finish `--step run` first")
     for j in cfg.judges:
         from planted.judge import judge_slug
