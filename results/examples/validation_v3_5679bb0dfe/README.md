@@ -14,7 +14,14 @@ Files behind [the report](../../../docs/VALIDATION_V3.md), copied unchanged from
   group, by wording, and for positive plants against their negative twins.
 - `tables/`: the differential-mode statistics behind the registered test.
 
-Not included, for size: the 167,999 raw answers, their scores, and the pooled-baseline and
+- `answers_t16.jsonl`: 210 raw answers, copied unchanged, for the dashboard. They cover one
+  question (t16) and the first of its two answers, for the ten models and three targets: the
+  unaltered model and its six plants. t16 was chosen by rule: of the 20 questions, its mean tone
+  changes (-1.38 under negative plants, +0.54 under positive ones) are together closest to the
+  means over all questions (-1.32 and +0.51). The answers can contain false claims about
+  real institutions and people. `record_hash` is the hash of the full record in the run.
+
+Not included, for size: the other raw answers, all scores except those of the answers above, and the pooled-baseline and
 panel-mode tables. The stance shifts (Table 5), the cut-off shares and the comparison with hand
 labels in the report come from those answers and scores, so they can't be recomputed from here.
 
